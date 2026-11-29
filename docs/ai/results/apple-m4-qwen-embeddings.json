@@ -1,0 +1,166 @@
+{
+  "engine_version": "version: 1.1.0-dev (build 12847, commit e18d1b215)\nbuilt with AppleClang 21.0.0.21000101 for Darwin arm64",
+  "host": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "context_tokens": 4096,
+  "parallel_slots": 1,
+  "seed": 42,
+  "temperature": 0,
+  "text_max_output_tokens": 128,
+  "engine_sha256": "efc5ce8b125ba4aecb4e18381a916fd4ccbac944ec45319403a0c5f7d77605e2",
+  "fixtures_sha256": "73f4fff14cca33c69b7cc05bd0dc7520d50baf0aaaa47a9d0d365b05abf380eb",
+  "offline": true,
+  "smoke": false,
+  "profiles": {
+    "embed": {
+      "model_sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+      "loads_s": [
+        5.1588,
+        0.319,
+        0.3187
+      ],
+      "resources_by_launch": [
+        {
+          "samples": 21,
+          "sampled_peak_rss_mib": 1205.5,
+          "sampled_peak_process_cpu_pct": 35.8,
+          "system_gpu_utilization_pct": {
+            "n": 5,
+            "median": 0,
+            "p95_nearest_rank": 22
+          }
+        },
+        {
+          "samples": 2,
+          "sampled_peak_rss_mib": 749.0,
+          "sampled_peak_process_cpu_pct": 46.9,
+          "system_gpu_utilization_pct": {
+            "n": 1,
+            "median": 45,
+            "p95_nearest_rank": 45
+          }
+        },
+        {
+          "samples": 6,
+          "sampled_peak_rss_mib": 1204.9,
+          "sampled_peak_process_cpu_pct": 38.2,
+          "system_gpu_utilization_pct": {
+            "n": 2,
+            "median": 71.5,
+            "p95_nearest_rank": 86
+          }
+        }
+      ],
+      "fixtures": [
+        {
+          "id": "embedding-01",
+          "locale": "pt-PT",
+          "dimensions": 1024,
+          "relevant_cosine": 0.40330570478102196,
+          "distractor_cosine": 0.2712657579732212,
+          "rank_pass": true,
+          "elapsed_s": 0.2429
+        },
+        {
+          "id": "embedding-02",
+          "locale": "pt-PT",
+          "dimensions": 1024,
+          "relevant_cosine": 0.4461922074562232,
+          "distractor_cosine": 0.3460257589804012,
+          "rank_pass": true,
+          "elapsed_s": 0.1029
+        },
+        {
+          "id": "embedding-03",
+          "locale": "pt-PT",
+          "dimensions": 1024,
+          "relevant_cosine": 0.5308258267942235,
+          "distractor_cosine": 0.49224109125103704,
+          "rank_pass": true,
+          "elapsed_s": 0.043
+        },
+        {
+          "id": "embedding-04",
+          "locale": "pt-PT",
+          "dimensions": 1024,
+          "relevant_cosine": 0.7298605134307148,
+          "distractor_cosine": 0.35842366247049695,
+          "rank_pass": true,
+          "elapsed_s": 0.0402
+        },
+        {
+          "id": "embedding-05",
+          "locale": "pt-PT",
+          "dimensions": 1024,
+          "relevant_cosine": 0.6158737823367795,
+          "distractor_cosine": 0.16028687764807462,
+          "rank_pass": true,
+          "elapsed_s": 0.0389
+        },
+        {
+          "id": "embedding-06",
+          "locale": "pt-PT",
+          "dimensions": 1024,
+          "relevant_cosine": 0.5131852505677861,
+          "distractor_cosine": 0.29300993442902545,
+          "rank_pass": true,
+          "elapsed_s": 0.0395
+        },
+        {
+          "id": "embedding-07",
+          "locale": "en-GB",
+          "dimensions": 1024,
+          "relevant_cosine": 0.48419374193204157,
+          "distractor_cosine": 0.4260384164533753,
+          "rank_pass": true,
+          "elapsed_s": 0.0401
+        },
+        {
+          "id": "embedding-08",
+          "locale": "en-GB",
+          "dimensions": 1024,
+          "relevant_cosine": 0.4921689182262096,
+          "distractor_cosine": 0.5550485883863093,
+          "rank_pass": false,
+          "elapsed_s": 0.0406
+        },
+        {
+          "id": "embedding-09",
+          "locale": "en-GB",
+          "dimensions": 1024,
+          "relevant_cosine": 0.6388081597013426,
+          "distractor_cosine": 0.3668576482551377,
+          "rank_pass": true,
+          "elapsed_s": 0.04
+        },
+        {
+          "id": "embedding-10",
+          "locale": "en-GB",
+          "dimensions": 1024,
+          "relevant_cosine": 0.696551212427339,
+          "distractor_cosine": 0.3899280678605129,
+          "rank_pass": true,
+          "elapsed_s": 0.0388
+        },
+        {
+          "id": "embedding-11",
+          "locale": "en-GB",
+          "dimensions": 1024,
+          "relevant_cosine": 0.5917860655952709,
+          "distractor_cosine": 0.384353285844286,
+          "rank_pass": true,
+          "elapsed_s": 0.0404
+        },
+        {
+          "id": "embedding-12",
+          "locale": "en-GB",
+          "dimensions": 1024,
+          "relevant_cosine": 0.5753855172648358,
+          "distractor_cosine": 0.34074952962061944,
+          "rank_pass": true,
+          "elapsed_s": 0.0399
+        }
+      ]
+    }
+  }
+}
