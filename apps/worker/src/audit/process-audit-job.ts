@@ -52,7 +52,25 @@ export async function processAuditJob(deps: ProcessAuditJobDeps, crawlId: string
   try {
     const ruleIdByKey = await syncAuditRules(prisma, ALL_RULES);
     const site = await buildSiteInput(prisma, crawlId);
-    const issues = runAudit(site, ALL_RULES);
+    const issues = runAudit(site, ALL_RULES).map((issue) => {
+      // The persisted occurrence and affected-page counts are per rule and page.
+      // Keep all individual findings together when a rule hits a page more than once.
+      const evidenceByPage = new Map<string, (typeof issue.occurrences)[number][]>();
+      for (const occurrence of issue.occurrences) {
+        const findings = evidenceByPage.get(occurrence.pageId);
+        if (findings) findings.push(occurrence);
+        else evidenceByPage.set(occurrence.pageId, [occurrence]);
+      }
+      return {
+        ...issue,
+        occurrences: Array.from(evidenceByPage.values(), ([first, ...rest]) => ({
+          ...first!,
+          evidence: rest.length
+            ? { findings: [first!, ...rest].map(({ evidence }) => evidence) }
+            : first!.evidence,
+        })),
+      };
+    });
 
     const prioritized = new Map(prioritizeIssues(site, issues).map((p) => [p.ruleKey, p]));
     const health = computeSearchHealth(site, issues);

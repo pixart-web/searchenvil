@@ -46,6 +46,79 @@ describe("processAuditJob", () => {
     await prisma.$disconnect();
   });
 
+  it("retains two broken links from one source page in one persisted occurrence", async () => {
+    const { crawlId, cleanup } = await seedCompletedCrawl();
+    cleanups.push(cleanup);
+    const [source, first, second] = await Promise.all(
+      ["/", "/first", "/second"].map((pathname, index) => {
+        const url = "https://example.com" + pathname;
+        return prisma.crawlPage.create({
+          data: {
+            crawlId,
+            requestedUrl: url,
+            normalizedUrl: url,
+            finalUrl: url,
+            statusCode: index ? 404 : 200,
+          },
+        });
+      }),
+    );
+    const site: SiteInput = {
+      robotsTxtFound: true,
+      sitemapUrls: [],
+      pages: [source!, first!, second!].map((page) => ({
+        id: page.id,
+        url: page.finalUrl,
+        statusCode: page.statusCode ?? undefined,
+        contentType: "text/html",
+        title: "Example",
+        metaDescription: undefined,
+        canonicalUrl: undefined,
+        metaRobots: undefined,
+        xRobotsTag: undefined,
+        language: undefined,
+        wordCount: undefined,
+        fetchError: undefined,
+        performance: undefined,
+        headings: [],
+        images: [],
+        structuredData: [],
+        redirectChain: [],
+        depth: 0,
+        isIndexable: true,
+        outboundLinks:
+          page.id === source!.id
+            ? [first!, second!].map((target) => ({
+                targetPageId: target.id,
+                targetUrl: target.finalUrl,
+                isInternal: true,
+                anchorText: "Broken link",
+              }))
+            : [],
+      })),
+    };
+    await processAuditJob({ prisma, buildSiteInput: async () => site }, crawlId);
+    const run = await prisma.auditRun.findUniqueOrThrow({
+      where: { crawlId },
+      include: { score: true, issues: { include: { rule: true, occurrences: true } } },
+    });
+    expect(run.status).toBe("COMPLETED");
+    expect(run.score).not.toBeNull();
+    const issue = run.issues.find(({ rule }) => rule.ruleKey === "broken-internal-link");
+    expect(issue?.affectedPageCount).toBe(1);
+    expect(issue?.occurrences).toHaveLength(1);
+    expect(issue?.occurrences[0]).toMatchObject({
+      pageId: source!.id,
+      evidence: {
+        findings: [first!, second!].map(({ finalUrl }) => ({
+          targetUrl: finalUrl,
+          targetStatusCode: 404,
+          anchorText: "Broken link",
+        })),
+      },
+    });
+  });
+
   it("creates an AuditRun with AuditIssues and AuditOccurrences for a fixture site with known defects", async () => {
     const { crawlId, cleanup } = await seedCompletedCrawl();
     cleanups.push(cleanup);
