@@ -194,7 +194,8 @@ def complete(endpoint, question, schema=None, cancel=False):
     started = time.perf_counter()
     first = None
     chunks = []
-    timings = {}
+    timings = None
+    stop_type = None
     with request(endpoint, "/completion", params) as response:
         for line in response:
             if not line.startswith(b"data:"):
@@ -203,6 +204,8 @@ def complete(endpoint, question, schema=None, cancel=False):
             if data == b"[DONE]":
                 break
             event = json.loads(data)
+            if "error" in event:
+                raise RuntimeError(f"Completion returned an error: {event['error']!r}")
             if event.get("content"):
                 first = first or time.perf_counter()
                 chunks.append(event["content"])
@@ -211,13 +214,18 @@ def complete(endpoint, question, schema=None, cancel=False):
                     break
             if event.get("stop"):
                 timings = event.get("timings", {})
+                stop_type = event.get("stop_type")
     if first is None:
         raise RuntimeError("Completion produced no tokens")
+    if not cancel and timings is None:
+        raise RuntimeError("Completion ended without a terminal event")
+    timings = timings or {}
     return {
         "text": "".join(chunks), "ttft_s": round(first - started, 4),
         "elapsed_s": round(time.perf_counter() - started, 4),
         "decode_tokens_s": timings.get("predicted_per_second"),
         "prompt_tokens": timings.get("prompt_n"),
+        "output_tokens": timings.get("predicted_n"), "stop_type": stop_type,
     }
 
 
