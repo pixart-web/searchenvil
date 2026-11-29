@@ -135,7 +135,7 @@ describe("Issues (e2e)", () => {
       },
     });
     await prisma.auditOccurrence.create({
-      data: { auditIssueId: critical.id, pageId: page.id, evidence: { statusCode: 500 } },
+      data: { auditIssueId: critical.id, pageId: page.id, evidence: { findings: [{ statusCode: 500 }, { statusCode: 502 }] } },
     });
 
     issueIds = { critical: critical.id, content: contentIssue.id, low: lowIssue.id };
@@ -224,7 +224,7 @@ describe("Issues (e2e)", () => {
     expect(res.status).toBe(200);
     expect(res.body.rule.ruleKey).toBe("http-5xx-error-itest");
     expect(res.body.occurrences).toHaveLength(1);
-    expect(res.body.occurrences[0].evidence).toEqual({ statusCode: 500 });
+    expect(res.body.occurrences[0].evidence).toEqual({ findings: [{ statusCode: 500 }, { statusCode: 502 }] });
     expect(res.body.occurrences[0].page.normalizedUrl).toBe("https://issues-test.example.com/");
   });
 

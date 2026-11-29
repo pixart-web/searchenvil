@@ -127,7 +127,7 @@ describe("Reports (e2e)", () => {
       },
     });
     await prisma.auditOccurrence.create({
-      data: { auditIssueId: issue.id, pageId: page.id, evidence: {} },
+      data: { auditIssueId: issue.id, pageId: page.id, evidence: { findings: [{ statusCode: 404 }, { statusCode: 500 }] } },
     });
   });
 

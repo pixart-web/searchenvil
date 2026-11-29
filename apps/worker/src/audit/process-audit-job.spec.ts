@@ -16,9 +16,15 @@ async function seedCompletedCrawl(): Promise<{ crawlId: string; cleanup: () => P
       members: { create: { userId: user.id, role: "OWNER" } },
     },
   });
-  const project = await prisma.project.create({ data: { organizationId: org.id, name: "Audit Test Project" } });
+  const project = await prisma.project.create({
+    data: { organizationId: org.id, name: "Audit Test Project" },
+  });
   const site = await prisma.site.create({
-    data: { projectId: project.id, displayName: "Test Site", rootUrl: `https://audit-${suffix}.example.com` },
+    data: {
+      projectId: project.id,
+      displayName: "Test Site",
+      rootUrl: `https://audit-${suffix}.example.com`,
+    },
   });
   const crawl = await prisma.crawl.create({
     data: { siteId: site.id, status: "COMPLETED", config: {}, maxPages: 200, maxDepth: 5 },
@@ -46,11 +52,17 @@ describe("processAuditJob", () => {
     await prisma.$disconnect();
   });
 
-  it("retains two broken links from one source page in one persisted occurrence", async () => {
+  it.each([
+    ["broken-internal-link", 1],
+    ["broken-internal-link", 2],
+    ["internal-link-to-redirect", 1],
+    ["internal-link-to-redirect", 2],
+  ])("retains %s evidence for %i distinct affected pages", async (ruleKey, sourceCount) => {
+    const isBroken = ruleKey === "broken-internal-link";
     const { crawlId, cleanup } = await seedCompletedCrawl();
     cleanups.push(cleanup);
-    const [source, first, second] = await Promise.all(
-      ["/", "/first", "/second"].map((pathname, index) => {
+    const [source, first, second, secondarySource] = await Promise.all(
+      ["/", "/first", "/second", "/secondary"].map((pathname, index) => {
         const url = "https://example.com" + pathname;
         return prisma.crawlPage.create({
           data: {
@@ -58,7 +70,7 @@ describe("processAuditJob", () => {
             requestedUrl: url,
             normalizedUrl: url,
             finalUrl: url,
-            statusCode: index ? 404 : 200,
+            statusCode: isBroken && (index === 1 || index === 2) ? 404 : 200,
           },
         });
       }),
@@ -66,7 +78,7 @@ describe("processAuditJob", () => {
     const site: SiteInput = {
       robotsTxtFound: true,
       sitemapUrls: [],
-      pages: [source!, first!, second!].map((page) => ({
+      pages: [source!, first!, second!, secondarySource!].map((page) => ({
         id: page.id,
         url: page.finalUrl,
         statusCode: page.statusCode ?? undefined,
@@ -83,16 +95,19 @@ describe("processAuditJob", () => {
         headings: [],
         images: [],
         structuredData: [],
-        redirectChain: [],
+        redirectChain:
+          !isBroken && (page.id === first!.id || page.id === second!.id)
+            ? [page.finalUrl + "/redirect"]
+            : [],
         depth: 0,
         isIndexable: true,
         outboundLinks:
-          page.id === source!.id
-            ? [first!, second!].map((target) => ({
+          page.id === source!.id || (sourceCount === 2 && page.id === secondarySource!.id)
+            ? (page.id === source!.id ? [first!, second!] : [first!]).map((target) => ({
                 targetPageId: target.id,
-                targetUrl: target.finalUrl,
+                targetUrl: isBroken ? target.finalUrl : target.finalUrl + "/redirect",
                 isInternal: true,
-                anchorText: "Broken link",
+                anchorText: "Target link",
               }))
             : [],
       })),
@@ -104,19 +119,34 @@ describe("processAuditJob", () => {
     });
     expect(run.status).toBe("COMPLETED");
     expect(run.score).not.toBeNull();
-    const issue = run.issues.find(({ rule }) => rule.ruleKey === "broken-internal-link");
-    expect(issue?.affectedPageCount).toBe(1);
-    expect(issue?.occurrences).toHaveLength(1);
-    expect(issue?.occurrences[0]).toMatchObject({
+    const issue = run.issues.find(({ rule }) => rule.ruleKey === ruleKey);
+    const evidenceFor = ({ finalUrl }: { finalUrl: string }) =>
+      isBroken
+        ? { targetUrl: finalUrl, targetStatusCode: 404, anchorText: "Target link" }
+        : { targetUrl: finalUrl + "/redirect", finalUrl };
+    expect(issue?.affectedPageCount).toBe(sourceCount);
+    expect(issue?.occurrences).toHaveLength(sourceCount);
+    expect(issue?.occurrences.find(({ pageId }) => pageId === source!.id)).toMatchObject({
       pageId: source!.id,
       evidence: {
-        findings: [first!, second!].map(({ finalUrl }) => ({
-          targetUrl: finalUrl,
-          targetStatusCode: 404,
-          anchorText: "Broken link",
-        })),
+        findings: [first!, second!].map(evidenceFor),
       },
     });
+    if (sourceCount === 2) {
+      expect(
+        issue?.occurrences.find(({ pageId }) => pageId === secondarySource!.id)?.evidence,
+      ).toEqual(evidenceFor(first!));
+    }
+    const penalty = (
+      run.score?.explanation as { issuePenalties: { ruleKey: string; affectedPageCount: number }[] }
+    ).issuePenalties;
+    expect(penalty.find((entry) => entry.ruleKey === ruleKey)?.affectedPageCount).toBe(sourceCount);
+
+    await processAuditJob({ prisma, buildSiteInput: async () => site }, crawlId);
+    expect(await prisma.auditScore.count({ where: { auditRunId: run.id } })).toBe(1);
+    expect(await prisma.auditOccurrence.count({ where: { auditIssueId: issue!.id } })).toBe(
+      sourceCount,
+    );
   });
 
   it("creates an AuditRun with AuditIssues and AuditOccurrences for a fixture site with known defects", async () => {
@@ -147,7 +177,8 @@ describe("processAuditJob", () => {
           statusCode: 200,
           contentType: "text/html",
           title: undefined, // deliberate: missing title
-          metaDescription: "A perfectly fine description within the recommended length range for this page.",
+          metaDescription:
+            "A perfectly fine description within the recommended length range for this page.",
           headings: [],
           canonicalUrl: "https://example.com/",
           metaRobots: undefined,
@@ -172,7 +203,10 @@ describe("processAuditJob", () => {
     expect(auditRun.status).toBe("COMPLETED");
     expect(auditRun.finishedAt).toBeTruthy();
 
-    const issues = await prisma.auditIssue.findMany({ where: { auditRunId: auditRun.id }, include: { rule: true } });
+    const issues = await prisma.auditIssue.findMany({
+      where: { auditRunId: auditRun.id },
+      include: { rule: true },
+    });
     const missingTitleIssue = issues.find((i) => i.rule.ruleKey === "missing-title");
     expect(missingTitleIssue).toBeTruthy();
     expect(missingTitleIssue?.affectedPageCount).toBe(1);
