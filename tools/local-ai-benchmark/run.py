@@ -36,8 +36,8 @@ def digest(path):
 
 
 class UnixHTTP(http.client.HTTPConnection):
-    def __init__(self, path):
-        super().__init__("localhost", timeout=90)
+    def __init__(self, path, timeout):
+        super().__init__("localhost", timeout=timeout)
         self.path = str(path)
 
     def connect(self):
@@ -47,8 +47,9 @@ class UnixHTTP(http.client.HTTPConnection):
 
 
 @contextmanager
-def request(path, route, payload=None):
-    with connection(path) as client:
+def request(path, route, payload=None, *, timeout=90):
+    client = UnixHTTP(path, timeout)
+    try:
         client.request(
             "GET" if payload is None else "POST", route,
             None if payload is None else json.dumps(payload),
@@ -58,13 +59,6 @@ def request(path, route, payload=None):
         if response.status != 200:
             raise RuntimeError(f"{route}: HTTP {response.status}: {response.read(1024)!r}")
         yield response
-
-
-@contextmanager
-def connection(path):
-    client = UnixHTTP(path)
-    try:
-        yield client
     finally:
         client.close()
 
@@ -96,7 +90,7 @@ def server(args, kind, root, index):
                     if process.poll() is not None:
                         raise RuntimeError(f"llama-server exited. See {log_path}")
                     try:
-                        with request(endpoint, "/health") as response:
+                        with request(endpoint, "/health", timeout=2) as response:
                             if json.load(response).get("status") == "ok":
                                 break
                     except (OSError, RuntimeError):
@@ -173,7 +167,7 @@ def sample_resources(pid):
         stop.set()
         thread.join()
         if failures:
-            raise RuntimeError("Resource sampler failed") from failures[0]
+            result["sample_error"] = str(failures[0])
         if samples:
             result.update(
                 samples=len(samples),
@@ -231,7 +225,7 @@ def cancellation(endpoint):
     complete(endpoint, "List the numbers from 1 to 500 in order.", cancel=True)
     disconnected = time.perf_counter()
     while time.perf_counter() - disconnected < 5:
-        with request(endpoint, "/slots") as response:
+        with request(endpoint, "/slots", timeout=2) as response:
             slots = json.load(response)
         if slots and all(slot.get("is_processing") is False for slot in slots):
             return round(time.perf_counter() - disconnected, 4)
