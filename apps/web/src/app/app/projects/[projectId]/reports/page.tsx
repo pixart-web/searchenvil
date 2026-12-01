@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Spinner, StatusState } from "@searchanvil/ui";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import { formatRelativeTime } from "@/lib/format";
@@ -22,6 +23,7 @@ export default function ReportsListPage({
   params: Promise<{ projectId: string }>;
 }): React.ReactElement {
   const { projectId } = use(params);
+  const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
   const [reports, setReports] = useState<ReportListItem[] | undefined>();
 
@@ -30,7 +32,7 @@ export default function ReportsListPage({
     async function load(): Promise<void> {
       try {
         const data = await resolveProjectOrg(projectId, (orgId) =>
-          apiFetch<ReportListItem[]>(`/organizations/${orgId}/projects/${projectId}/reports`),
+          apiFetch<ReportListItem[]>(`/organizations/${orgId}/projects/${projectId}/reports${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""}`),
         );
         if (!cancelled) {
           setReports(data);
@@ -44,7 +46,7 @@ export default function ReportsListPage({
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, siteId]);
 
   if (state === "loading") {
     return (

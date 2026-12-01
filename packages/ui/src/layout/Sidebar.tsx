@@ -15,7 +15,7 @@ export interface SidebarProps {
 
 export function isActive(item: NavItemDefinition, currentPath: string): boolean {
   const prefix = item.matchPrefix ?? item.href;
-  return currentPath === item.href || currentPath.startsWith(`${prefix}/`);
+  return currentPath === item.href || (!item.exact && currentPath.startsWith(`${prefix}/`));
 }
 
 export function Sidebar({
@@ -40,11 +40,14 @@ export function Sidebar({
     >
       {header ? <div className="border-b border-forge-800 p-4">{header}</div> : null}
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {items.map((item) => {
+        {items.map((item, index) => {
           const active = isActive(item, currentPath);
           return (
+            <div key={item.href}>
+              {item.section && item.section !== items[index - 1]?.section && (
+                <p className="px-3 pb-1 pt-3 font-mono text-xs text-steel-400">{item.section}</p>
+              )}
             <Link
-              key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
               onClick={onNavigate}
@@ -57,6 +60,7 @@ export function Sidebar({
             >
               {item.label}
             </Link>
+            </div>
           );
         })}
       </nav>
@@ -64,11 +68,16 @@ export function Sidebar({
   );
 }
 
-export const PROJECT_NAV_ITEMS = (projectId: string): NavItemDefinition[] => [
-  { label: "Overview", href: `/app/projects/${projectId}` },
-  { label: "Audits", href: `/app/projects/${projectId}/audits` },
-  { label: "Issues", href: `/app/projects/${projectId}/issues` },
-  { label: "Pages", href: `/app/projects/${projectId}/pages` },
-  { label: "Performance", href: `/app/projects/${projectId}/performance` },
-  { label: "Reports", href: `/app/projects/${projectId}/reports` },
-];
+export const PROJECT_NAV_ITEMS = (projectId: string): NavItemDefinition[] => {
+  const base = `/app/projects/${projectId}`;
+  return [
+    { label: "Search Health", href: base, section: "Workspace", exact: true },
+    { label: "Websites", href: `${base}/websites`, section: "Workspace" },
+    { label: "Crawl & audit history", href: `${base}/audits`, section: "Website intelligence" },
+    { label: "Forge Priorities", href: `${base}/issues`, section: "Website intelligence" },
+    { label: "Page Intelligence", href: `${base}/pages`, section: "Website intelligence" },
+    { label: "Website Performance", href: `${base}/performance`, section: "Website intelligence" },
+    { label: "Reports", href: `${base}/reports`, section: "Deliverables" },
+    { label: "SearchAnvil AI", href: `${base}/ai`, section: "Deliverables" },
+  ];
+};

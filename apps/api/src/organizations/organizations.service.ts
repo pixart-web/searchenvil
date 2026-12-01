@@ -36,38 +36,42 @@ export class OrganizationsService {
     memberId: string,
     role: OrganizationRole,
   ): Promise<OrganizationMember> {
-    const member = await this.prisma.organizationMember.findUnique({ where: { id: memberId } });
-    if (!member || member.organizationId !== organizationId) {
-      throw new NotFoundException("Membership not found.");
-    }
-
-    if (member.role === "OWNER" && role !== "OWNER") {
-      const ownerCount = await this.prisma.organizationMember.count({
-        where: { organizationId, role: "OWNER" },
-      });
-      if (ownerCount <= 1) {
-        throw new BadRequestException("An organization must keep at least one OWNER.");
+    return this.prisma.$transaction(async (tx) => {
+      const member = await tx.organizationMember.findUnique({ where: { id: memberId } });
+      if (!member || member.organizationId !== organizationId) {
+        throw new NotFoundException("Membership not found.");
       }
-    }
 
-    return this.prisma.organizationMember.update({ where: { id: memberId }, data: { role } });
+      if (member.role === "OWNER" && role !== "OWNER") {
+        const ownerCount = await tx.organizationMember.count({
+          where: { organizationId, role: "OWNER" },
+        });
+        if (ownerCount <= 1) {
+          throw new BadRequestException("An organization must keep at least one OWNER.");
+        }
+      }
+
+      return tx.organizationMember.update({ where: { id: memberId }, data: { role } });
+    }, { isolationLevel: "Serializable" });
   }
 
   async removeMember(organizationId: string, memberId: string): Promise<void> {
-    const member = await this.prisma.organizationMember.findUnique({ where: { id: memberId } });
-    if (!member || member.organizationId !== organizationId) {
-      throw new NotFoundException("Membership not found.");
-    }
-
-    if (member.role === "OWNER") {
-      const ownerCount = await this.prisma.organizationMember.count({
-        where: { organizationId, role: "OWNER" },
-      });
-      if (ownerCount <= 1) {
-        throw new BadRequestException("An organization must keep at least one OWNER.");
+    return this.prisma.$transaction(async (tx) => {
+      const member = await tx.organizationMember.findUnique({ where: { id: memberId } });
+      if (!member || member.organizationId !== organizationId) {
+        throw new NotFoundException("Membership not found.");
       }
-    }
 
-    await this.prisma.organizationMember.delete({ where: { id: memberId } });
+      if (member.role === "OWNER") {
+        const ownerCount = await tx.organizationMember.count({
+          where: { organizationId, role: "OWNER" },
+        });
+        if (ownerCount <= 1) {
+          throw new BadRequestException("An organization must keep at least one OWNER.");
+        }
+      }
+
+      await tx.organizationMember.delete({ where: { id: memberId } });
+    }, { isolationLevel: "Serializable" });
   }
 }

@@ -2,10 +2,11 @@
 
 import { use, useEffect, useState } from "react";
 import { Badge, Card, CardContent, CardHeader, CardTitle, Spinner, StatusState } from "@searchanvil/ui";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import { formatCategoryLabel, formatRelativeTime } from "@/lib/format";
-import type { ComparisonIssueSummary, CrawlComparison, ProjectOverview } from "@/lib/types";
+import type { ComparisonIssueSummary, CrawlComparison, ProjectOverview, RecentCrawlSummary } from "@/lib/types";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -54,6 +55,9 @@ export default function CrawlComparisonPage({
   params: Promise<{ projectId: string; crawlId: string }>;
 }): React.ReactElement {
   const { projectId, crawlId } = use(params);
+  const selectedSite = useProjectSite();
+  const [baselineId, setBaselineId] = useState("");
+  const [choices, setChoices] = useState<RecentCrawlSummary[]>([]);
   const [state, setState] = useState<LoadState>("loading");
   const [comparison, setComparison] = useState<CrawlComparison | undefined>();
 
@@ -62,15 +66,22 @@ export default function CrawlComparisonPage({
     async function load(): Promise<void> {
       try {
         const data = await resolveProjectOrg(projectId, async (orgId) => {
-          const overview = await apiFetch<ProjectOverview>(`/organizations/${orgId}/projects/${projectId}/overview`);
-          const site = overview.sites[0];
+          const base = `/organizations/${orgId}/projects/${projectId}`;
+          const overview = await apiFetch<ProjectOverview>(base + "/overview");
+          const site = overview.sites.find(({ recentCrawls }) => recentCrawls.some(({ id }) => id === crawlId))
+            ?? overview.sites.find(({ id }) => id === selectedSite) ?? overview.sites[0];
           if (!site) throw new Error("No site for this project.");
-          return apiFetch<CrawlComparison>(
-            `/organizations/${orgId}/projects/${projectId}/sites/${site.id}/crawls/${crawlId}/compare`,
-          );
+          const path = `${base}/sites/${site.id}/crawls`;
+          const query = baselineId ? `?baselineCrawlId=${encodeURIComponent(baselineId)}` : "";
+          const [comparison, history] = await Promise.all([
+            apiFetch<CrawlComparison>(`${path}/${crawlId}/compare${query}`),
+            apiFetch<RecentCrawlSummary[]>(path),
+          ]);
+          return { comparison, history };
         });
         if (!cancelled) {
-          setComparison(data);
+          setComparison(data.comparison);
+          setChoices(data.history.filter((crawl) => crawl.id !== crawlId && crawl.overallScore !== null));
           setState("ready");
         }
       } catch {
@@ -81,7 +92,7 @@ export default function CrawlComparisonPage({
     return () => {
       cancelled = true;
     };
-  }, [projectId, crawlId]);
+  }, [projectId, crawlId, selectedSite, baselineId]);
 
   if (state === "loading") {
     return (
@@ -111,6 +122,16 @@ export default function CrawlComparisonPage({
           {formatRelativeTime(comparison.baseline.finishedAt)} → {formatRelativeTime(comparison.current.finishedAt)}
         </p>
       </div>
+
+      <label className="block text-sm text-steel-400">
+        Baseline audit
+        <select className="command-site-picker ml-2" value={baselineId} onChange={(event) => setBaselineId(event.target.value)}>
+          <option value="">Previous scored audit</option>
+          {choices.map((crawl) => (
+            <option key={crawl.id} value={crawl.id}>{new Date(crawl.finishedAt ?? crawl.createdAt).toLocaleString()} · Score {crawl.overallScore}</option>
+          ))}
+        </select>
+      </label>
 
       <Card>
         <CardHeader>

@@ -19,6 +19,10 @@ function toArray(value: unknown): string[] | undefined {
 
 export class ListIssuesQueryDto {
   @IsOptional()
+  @IsString()
+  siteId?: string;
+
+  @IsOptional()
   @Transform(({ value }) => toArray(value))
   @IsIn(SEVERITIES, { each: true })
   severity?: IssueSeverity[];

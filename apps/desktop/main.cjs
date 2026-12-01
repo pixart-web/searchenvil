@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, session } = require("electron");
 const path = require("node:path");
+const { createLocalAI } = require("./local-ai.cjs");
 const { launchSupervisor } = require("./supervisor-client.cjs");
 
 app.setName("SearchAnvil");
@@ -9,6 +10,7 @@ let runtime;
 let starting;
 let failure;
 let quitting = false;
+let localAI;
 
 function isApplicationUrl(url) {
   try {
@@ -144,6 +146,7 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     if (quitting) return;
     quitting = true;
+    localAI?.stop();
     void Promise.resolve(starting)
       .then((instance) => instance?.stop())
       .catch(() => {})
@@ -158,21 +161,32 @@ if (!app.requestSingleInstanceLock()) {
       installMenu();
       const profile = session.fromPartition("persist:searchanvil");
       configureSession(profile);
-      ipcMain.handle("searchanvil:status", (event) => {
+      const resources = app.isPackaged
+        ? path.join(process.resourcesPath, "runtime")
+        : path.join(__dirname, "build", "runtime");
+      localAI = createLocalAI(path.join(resources, "ai", "llama-completion"), dialog);
+      function requireAppFrame(event) {
         if (
           event.sender !== window?.webContents ||
           event.senderFrame !== event.sender.mainFrame ||
           !isApplicationUrl(event.senderFrame?.url)
         ) {
-          throw new Error("The runtime status is available only to the application window.");
+          throw new Error("This operation is available only to the application window.");
         }
+      }
+      ipcMain.handle("searchanvil:status", (event) => {
+        requireAppFrame(event);
         return { runtime: "ready", storage: "local", version: app.getVersion() };
       });
-
+      ipcMain.handle("searchanvil:ai-select", (event) => {
+        requireAppFrame(event);
+        return localAI.select(window);
+      });
+      ipcMain.handle("searchanvil:ai-generate", (event, input) => {
+        requireAppFrame(event);
+        return localAI.generate(input);
+      });
       app.on("activate", () => openWindow(profile));
-      const resources = app.isPackaged
-        ? path.join(process.resourcesPath, "runtime")
-        : path.join(__dirname, "build", "runtime");
       starting = launchSupervisor(
         { resources, data: app.getPath("userData"), packaged: app.isPackaged },
         runtimeFailed,

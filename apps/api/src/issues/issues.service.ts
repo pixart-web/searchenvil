@@ -4,6 +4,7 @@ import { PrismaService } from "../common/prisma/prisma.service";
 import { ProjectsService } from "../projects/projects.service";
 
 export interface ListIssuesFilters {
+  siteId?: string;
   severity?: IssueSeverity[];
   category?: IssueCategory[];
   search?: string;
@@ -19,12 +20,6 @@ const SEVERITY_RANK: Record<IssueSeverity, number> = {
   NOTICE: 1,
 };
 
-/**
- * Issues are shown for a project's primary (first) site's latest completed
- * audit run — same "one primary site per project" scope as the Overview
- * dashboard (docs/progress/PHASE-09.md's known limitation note applies
- * here too).
- */
 @Injectable()
 export class IssuesService {
   constructor(
@@ -34,7 +29,7 @@ export class IssuesService {
 
   async list(organizationId: string, projectId: string, filters: ListIssuesFilters) {
     await this.projectsService.getOrThrow(organizationId, projectId);
-    const auditRun = await this.findLatestAuditRun(projectId);
+    const auditRun = await this.findLatestAuditRun(projectId, filters.siteId);
     if (!auditRun) return [];
 
     const where: Prisma.AuditIssueWhereInput = { auditRunId: auditRun.id };
@@ -75,9 +70,9 @@ export class IssuesService {
     return issue;
   }
 
-  private async findLatestAuditRun(projectId: string) {
+  private async findLatestAuditRun(projectId: string, siteId?: string) {
     const site = await this.prisma.site.findFirst({
-      where: { projectId },
+      where: { projectId, id: siteId },
       orderBy: { createdAt: "asc" },
     });
     if (!site) return null;

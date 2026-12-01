@@ -3,6 +3,10 @@ import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from "class-va
 
 export class ListPagesQueryDto {
   @IsOptional()
+  @IsString()
+  siteId?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)

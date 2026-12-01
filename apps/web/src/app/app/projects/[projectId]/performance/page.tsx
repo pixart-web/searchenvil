@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { Badge, Spinner, StatusState } from "@searchanvil/ui";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import type { ProjectPerformance } from "@/lib/types";
@@ -38,6 +39,7 @@ export default function PerformancePage({
   params: Promise<{ projectId: string }>;
 }): React.ReactElement {
   const { projectId } = use(params);
+  const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
   const [data, setData] = useState<ProjectPerformance | undefined>();
 
@@ -46,7 +48,7 @@ export default function PerformancePage({
     async function load(): Promise<void> {
       try {
         const result = await resolveProjectOrg(projectId, (orgId) =>
-          apiFetch<ProjectPerformance>(`/organizations/${orgId}/projects/${projectId}/performance`),
+          apiFetch<ProjectPerformance>(`/organizations/${orgId}/projects/${projectId}/performance${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""}`),
         );
         if (!cancelled) {
           setData(result);
@@ -60,7 +62,7 @@ export default function PerformancePage({
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, siteId]);
 
   if (state === "loading" && !data) {
     return (
@@ -100,6 +102,15 @@ export default function PerformancePage({
           <span className="text-steel-300">docs/PERFORMANCE.md</span> for why.
         </p>
       </div>
+
+      {data.httpTiming && data.httpTiming.samples > 0 && (
+        <section className="space-y-2 border border-forge-800 p-4">
+          <h2 className="font-medium">Crawler response times</h2>
+          <p className="text-sm text-steel-400">
+            {data.httpTiming.samples} measured responses · Mean {Math.round(data.httpTiming.meanMs ?? 0)} ms · Slowest {data.httpTiming.slowestMs} ms
+          </p>
+        </section>
+      )}
 
       {data.samples.length === 0 ? (
         <StatusState

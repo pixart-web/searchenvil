@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, Fragment, type ReactNode } from "react";
 import type { PROJECT_NAV_ITEMS } from "@searchanvil/ui";
 
 interface DesktopStatus {
@@ -12,7 +12,11 @@ interface DesktopStatus {
 
 declare global {
   interface Window {
-    searchAnvilDesktop?: { status(): Promise<DesktopStatus> };
+    searchAnvilDesktop?: {
+      status(): Promise<DesktopStatus>;
+      selectAIModel(): Promise<boolean>;
+      generateAuditDraft(input: { purpose: string; locale: string; evidence: string }): Promise<string>;
+    };
   }
 }
 
@@ -36,12 +40,14 @@ export function useDesktopStatus(): DesktopStatus | undefined {
 export function DesktopShell({
   projectName,
   target,
+  websiteSelector,
   items,
   pathname,
   children,
 }: {
   projectName: string;
   target?: string;
+  websiteSelector?: ReactNode;
   items: ReturnType<typeof PROJECT_NAV_ITEMS>;
   pathname: string;
   children: ReactNode;
@@ -53,11 +59,11 @@ export function DesktopShell({
         <Link className="command-project" href="/app/projects" title="Switch project">
           {projectName}
         </Link>
-        {target && (
+        {websiteSelector ?? (target && (
           <span className="command-target" title={target}>
             {target}
           </span>
-        )}
+        ))}
         <span className="command-settings">{status ? "Local workspace" : ""}</span>
       </header>
       <aside className="command-rail">
@@ -70,11 +76,16 @@ export function DesktopShell({
         <nav aria-label="Project" className="command-nav">
           {items.map((item, index) => {
             const active =
-              pathname === item.href || (index > 0 && pathname.startsWith(item.href + "/"));
+              pathname === item.href || (!item.exact && pathname.startsWith(item.href + "/"));
             return (
-              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
-                {item.label}
-              </Link>
+              <Fragment key={item.href}>
+                {item.section && item.section !== items[index - 1]?.section && (
+                  <p className="command-nav-section">{item.section}</p>
+                )}
+                <Link href={item.href} aria-current={active ? "page" : undefined}>
+                  {item.label}
+                </Link>
+              </Fragment>
             );
           })}
         </nav>

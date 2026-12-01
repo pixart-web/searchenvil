@@ -135,6 +135,35 @@ describe("Reports (e2e)", () => {
     await app.close();
   });
 
+  it("lists and exports a secondary website without exposing it through the primary list", async () => {
+    const site = await prisma.site.create({
+      data: { projectId, displayName: "Secondary", rootUrl: "https://secondary-reports.example.com" },
+    });
+    const crawl = await prisma.crawl.create({
+      data: { siteId: site.id, status: "COMPLETED", config: {}, maxPages: 100, maxDepth: 5 },
+    });
+    await prisma.auditRun.create({
+      data: {
+        crawlId: crawl.id, rulesetVersion: "test", status: "COMPLETED",
+        score: { create: { scoringVersion: "test", overallScore: 61, categoryScores: {}, explanation: {} } },
+      },
+    });
+
+    const list = await request(app.getHttpServer()).get(reportsBase(alice))
+      .query({ siteId: site.id }).set("Cookie", alice.cookieHeader);
+    expect(list.status).toBe(200);
+    expect(list.body.map(({ crawlId }: { crawlId: string }) => crawlId)).toEqual([crawl.id]);
+    const primary = await request(app.getHttpServer()).get(reportsBase(alice)).set("Cookie", alice.cookieHeader);
+    expect(primary.body.map(({ crawlId }: { crawlId: string }) => crawlId)).toEqual([crawlId]);
+    const report = await request(app.getHttpServer()).get(`${reportsBase(alice)}/${crawl.id}`).set("Cookie", alice.cookieHeader);
+    expect(report.status).toBe(200);
+    expect(report.body.site.id).toBe(site.id);
+    const csv = await request(app.getHttpServer()).get(`${reportsBase(alice)}/${crawl.id}/export.csv`).set("Cookie", alice.cookieHeader);
+    expect(csv.status).toBe(200);
+    const foreign = await request(app.getHttpServer()).get(`${reportsBase(bob)}/${crawl.id}`).set("Cookie", bob.cookieHeader);
+    expect([403, 404]).toContain(foreign.status);
+  });
+
   it("lists completed, scored crawls for the project's primary site", async () => {
     const server = app.getHttpServer();
     const res = await request(server).get(reportsBase(alice)).set("Cookie", alice.cookieHeader);

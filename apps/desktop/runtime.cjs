@@ -6,6 +6,7 @@ const {
   mkdir,
   mkdtemp,
   readdir,
+  realpath,
   readFile,
   rename,
   rm,
@@ -393,17 +394,26 @@ async function startRuntimeAttempt(resources, data, onFailure) {
         "postgres",
       ]);
     }
+    const prismaCli = path.join(resources, "database", "node_modules", "prisma");
+    const engines = path.dirname(require.resolve("@prisma/engines/package.json", {
+      paths: [await realpath(prismaCli)],
+    }));
+    const migrationEnv = {
+      ...env,
+      PRISMA_SCHEMA_ENGINE_BINARY: path.join(engines, "schema-engine-darwin-arm64"),
+      PRISMA_QUERY_ENGINE_LIBRARY: path.join(engines, "libquery_engine-darwin-arm64.dylib.node"),
+    };
     await run(
       "migration",
       node,
       [
-        path.join(resources, "database", "node_modules", "prisma", "build", "index.js"),
+        path.join(prismaCli, "build", "index.js"),
         "migrate",
         "deploy",
         "--schema",
         path.join(schema, "schema.prisma"),
       ],
-      env,
+      migrationEnv,
     );
     if (expectedMigration !== appliedMigration) {
       await writeFile(marker + ".new", expectedMigration, { mode: 0o600 });

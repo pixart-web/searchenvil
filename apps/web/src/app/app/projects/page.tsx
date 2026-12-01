@@ -19,19 +19,22 @@ type LoadState = "loading" | "ready" | "error";
 export default function ProjectsListPage(): React.ReactElement {
   const router = useRouter();
   const [state, setState] = useState<LoadState>("loading");
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Array<Project & { workspace: string }>>([]);
 
   useEffect(() => {
     let cancelled = false;
     async function load(): Promise<void> {
       try {
         const orgs = await apiFetch<Organization[]>("/organizations");
-        const org = orgs[0];
-        if (!org) {
+        if (!orgs.length) {
           if (!cancelled) router.push("/onboarding");
           return;
         }
-        const projectList = await apiFetch<Project[]>(`/organizations/${org.id}/projects`);
+        const groups = await Promise.all(orgs.map(async (org) => {
+          const items = await apiFetch<Project[]>(`/organizations/${org.id}/projects`);
+          return items.map((project) => ({ ...project, workspace: org.name }));
+        }));
+        const projectList = groups.flat();
         if (cancelled) return;
         if (projectList.length === 0) {
           router.push("/onboarding");
@@ -89,6 +92,7 @@ export default function ProjectsListPage(): React.ReactElement {
           New project
         </Link>
       </div>
+      <p className="mb-4 text-sm text-steel-400">{projects.length} projects · {projects.reduce((sum, project) => sum + (project._count?.sites ?? 0), 0)} websites</p>
       <div className="space-y-2">
         {projects.map((project) => (
           <Link
@@ -96,7 +100,8 @@ export default function ProjectsListPage(): React.ReactElement {
             href={`/app/projects/${project.id}`}
             className="block rounded border border-forge-800 px-4 py-3 text-sm font-medium text-steel-100 hover:border-steel-500"
           >
-            {project.name}
+            <span className="block">{project.name}</span>
+            <span className="text-xs text-steel-400">{project.workspace} · {project._count?.sites ?? 0} websites</span>
           </Link>
         ))}
       </div>

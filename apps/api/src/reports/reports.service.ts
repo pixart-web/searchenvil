@@ -16,16 +16,16 @@ export class ReportsService {
     private readonly projectsService: ProjectsService,
   ) {}
 
-  async list(organizationId: string, projectId: string) {
+  async list(organizationId: string, projectId: string, siteId?: string) {
     await this.projectsService.getOrThrow(organizationId, projectId);
-    const site = await this.findPrimarySite(projectId);
+    const site = await this.findSite(projectId, siteId);
     if (!site) return [];
 
     // Capped — a site accumulates one crawl per audit run indefinitely, so this list otherwise
     // grows unbounded over a project's lifetime. The 50 most recent completed, scored crawls is
     // far more report history than anyone reasonably needs to browse from a single list.
     const crawls = await this.prisma.crawl.findMany({
-      where: { siteId: site.id, status: "COMPLETED" },
+      where: { siteId: site.id, status: "COMPLETED", auditRun: { score: { isNot: null } } },
       orderBy: { createdAt: "desc" },
       take: 50,
       include: { auditRun: { include: { score: true } } },
@@ -43,19 +43,17 @@ export class ReportsService {
 
   async get(organizationId: string, projectId: string, crawlId: string) {
     await this.projectsService.getOrThrow(organizationId, projectId);
-    const site = await this.findPrimarySite(projectId);
-    if (!site) throw new NotFoundException("Report not found.");
-
-    const crawl = await this.prisma.crawl.findUnique({
-      where: { id: crawlId },
-      include: { auditRun: { include: { score: true, issues: { include: { rule: true } } } } },
+    const crawl = await this.prisma.crawl.findFirst({
+      where: { id: crawlId, site: { projectId } },
+      include: { site: true, auditRun: { include: { score: true, issues: { include: { rule: true } } } } },
     });
-    if (!crawl || crawl.siteId !== site.id || !crawl.auditRun?.score) {
+    if (!crawl || !crawl.auditRun?.score) {
       throw new NotFoundException("Report not found.");
     }
 
+    const site = crawl.site;
     const previousCrawl = await this.prisma.crawl.findFirst({
-      where: { siteId: site.id, status: "COMPLETED", createdAt: { lt: crawl.createdAt } },
+      where: { siteId: site.id, status: "COMPLETED", auditRun: { score: { isNot: null } }, createdAt: { lt: crawl.createdAt } },
       orderBy: { createdAt: "desc" },
       include: { auditRun: { include: { score: true } } },
     });
@@ -102,7 +100,7 @@ export class ReportsService {
     };
   }
 
-  private async findPrimarySite(projectId: string) {
-    return this.prisma.site.findFirst({ where: { projectId }, orderBy: { createdAt: "asc" } });
+  private async findSite(projectId: string, siteId?: string) {
+    return this.prisma.site.findFirst({ where: { projectId, id: siteId }, orderBy: { createdAt: "asc" } });
   }
 }

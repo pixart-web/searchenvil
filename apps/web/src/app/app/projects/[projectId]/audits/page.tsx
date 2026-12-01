@@ -3,10 +3,11 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, Spinner, StatusState } from "@searchanvil/ui";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import { formatRelativeTime } from "@/lib/format";
-import type { ProjectOverview } from "@/lib/types";
+import type { ProjectOverview, RecentCrawlSummary } from "@/lib/types";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -33,22 +34,24 @@ export default function AuditsListPage({
   params: Promise<{ projectId: string }>;
 }): React.ReactElement {
   const { projectId } = use(params);
+  const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
   const [overview, setOverview] = useState<ProjectOverview | undefined>();
+  const [history, setHistory] = useState<RecentCrawlSummary[]>([]);
+  const [organizationId, setOrganizationId] = useState<string>();
   const [action, setAction] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [revision, setRevision] = useState(0);
+  const [maxPages, setMaxPages] = useState(100);
+  const [maxDepth, setMaxDepth] = useState(5);
 
   async function changeCrawl(siteId: string, crawlId?: string): Promise<void> {
     setAction(crawlId ?? "start");
     setActionError(undefined);
     try {
-      await resolveProjectOrg(projectId, (orgId) => {
-        const path = `/organizations/${orgId}/projects/${projectId}/sites/${siteId}/crawls`;
-        return crawlId
-          ? apiFetch(path + `/${crawlId}/cancel`, { method: "PATCH" })
-          : apiFetch(path, { method: "POST", body: {} });
-      });
+      const path = `/organizations/${organizationId}/projects/${projectId}/sites/${siteId}/crawls`;
+      if (crawlId) await apiFetch(path + `/${crawlId}/cancel`, { method: "PATCH" });
+      else await apiFetch(path, { method: "POST", body: { maxPages, maxDepth } });
       setRevision((current) => current + 1);
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : "Could not update the crawl.");
@@ -62,15 +65,19 @@ export default function AuditsListPage({
     let refresh: ReturnType<typeof setTimeout> | undefined;
     async function load(): Promise<void> {
       try {
-        const data = await resolveProjectOrg(projectId, (orgId) =>
-          apiFetch<ProjectOverview>(`/organizations/${orgId}/projects/${projectId}/overview`),
-        );
+        const result = await resolveProjectOrg(projectId, async (orgId) => {
+          const base = `/organizations/${orgId}/projects/${projectId}`;
+          const overview = await apiFetch<ProjectOverview>(base + "/overview");
+          const site = overview.sites.find((value) => value.id === siteId) ?? overview.sites[0];
+          const history = site ? await apiFetch<RecentCrawlSummary[]>(`${base}/sites/${site.id}/crawls`) : [];
+          return { overview, history, orgId };
+        });
         if (!cancelled) {
-          setOverview(data);
+          setOverview(result.overview);
+          setHistory(result.history);
+          setOrganizationId(result.orgId);
           setState("ready");
-          if (
-            desktop &&
-            data.sites[0]?.recentCrawls.some(
+          if (result.history.some(
               (crawl) =>
                 activeStatuses.has(crawl.status) ||
                 (crawl.status === "COMPLETED" &&
@@ -90,7 +97,7 @@ export default function AuditsListPage({
       cancelled = true;
       clearTimeout(refresh);
     };
-  }, [projectId, revision]);
+  }, [projectId, revision, siteId]);
 
   if (state === "loading") {
     return (
@@ -110,23 +117,18 @@ export default function AuditsListPage({
     );
   }
 
-  const site = overview.sites[0];
-  const crawls = site?.recentCrawls ?? [];
+  const site = overview.sites.find((site) => site.id === siteId) ?? overview.sites[0];
+  const crawls = history;
   // Comparable = a COMPLETED crawl with a score, and at least one earlier COMPLETED-with-score
   // crawl exists before it (crawls are ordered newest-first, so "before it" is anything after it
   // in this array).
-  const comparableIds = new Set(
-    crawls
-      .filter(
-        (crawl, index) =>
-          crawl.status === "COMPLETED" &&
-          crawl.overallScore !== null &&
-          crawls
-            .slice(index + 1)
-            .some((earlier) => earlier.status === "COMPLETED" && earlier.overallScore !== null),
-      )
-      .map((crawl) => crawl.id),
-  );
+  const comparableIds = new Set<string>();
+  let earlierScore = false;
+  for (const crawl of [...crawls].reverse()) {
+    if (crawl.status !== "COMPLETED" || crawl.overallScore === null) continue;
+    if (earlierScore) comparableIds.add(crawl.id);
+    earlierScore = true;
+  }
 
   return (
     <div className="space-y-4">
@@ -137,14 +139,24 @@ export default function AuditsListPage({
             Every crawl of this site and its Search Health score.
           </p>
         </div>
-        {desktop && site && (
-          <Button
-            onClick={() => void changeCrawl(site.id)}
+        {site && (
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            void changeCrawl(site.id);
+          }}>
+            <label className="text-xs text-steel-400">Max pages
+              <input className="command-site-picker block w-24" type="number" min={1} max={1000} required value={Number.isNaN(maxPages) ? "" : maxPages} onChange={(event) => setMaxPages(event.target.valueAsNumber)} />
+            </label>
+            <label className="text-xs text-steel-400">Max depth
+              <input className="command-site-picker block w-20" type="number" min={1} max={20} required value={Number.isNaN(maxDepth) ? "" : maxDepth} onChange={(event) => setMaxDepth(event.target.valueAsNumber)} />
+            </label>
+          <Button type="submit"
             isLoading={action === "start"}
             disabled={Boolean(action) || crawls.some((crawl) => activeStatuses.has(crawl.status))}
           >
             Run crawl
           </Button>
+          </form>
         )}
       </header>
       {actionError && (
@@ -185,7 +197,7 @@ export default function AuditsListPage({
                 {desktop && crawl.status === "COMPLETED" && !crawl.auditStatus && (
                   <Badge tone="neutral">Awaiting analysis</Badge>
                 )}
-                {desktop && site && activeStatuses.has(crawl.status) && (
+                {site && activeStatuses.has(crawl.status) && (
                   <Button
                     variant="secondary"
                     onClick={() => void changeCrawl(site.id, crawl.id)}

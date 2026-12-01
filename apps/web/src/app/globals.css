@@ -466,3 +466,20 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.command-nav-section {
+  margin: 0.9rem 0.6rem 0.2rem;
+  color: var(--color-steel-400, #9ca8b1);
+  font: 0.7rem var(--font-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.command-site-picker {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #293540;
+  background: #10161c;
+  color: #d7e0e6;
+  padding: 0.4rem 0.6rem;
+}

@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Input, Spinner, StatusState } from "@searchanvil/ui";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import type { CrawlPageListItem, PagedResult } from "@/lib/types";
@@ -23,6 +24,7 @@ export default function PagesListPage({
   params: Promise<{ projectId: string }>;
 }): React.ReactElement {
   const { projectId } = use(params);
+  const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
   const [result, setResult] = useState<PagedResult<CrawlPageListItem> | undefined>();
   const [search, setSearch] = useState("");
@@ -34,6 +36,7 @@ export default function PagesListPage({
       try {
         const params = new URLSearchParams({ page: String(page) });
         if (search) params.set("search", search);
+        if (siteId) params.set("siteId", siteId);
 
         const data = await resolveProjectOrg(projectId, (orgId) =>
           apiFetch<PagedResult<CrawlPageListItem>>(
@@ -52,7 +55,7 @@ export default function PagesListPage({
     return () => {
       cancelled = true;
     };
-  }, [projectId, search, page]);
+  }, [projectId, search, page, siteId]);
 
   if (state === "loading" && !result) {
     return (

@@ -69,6 +69,7 @@ describe("Performance (e2e)", () => {
         finalUrl: "https://perf-test.example.com/",
         statusCode: 200,
         title: "Home",
+        responseTimeMs: 120,
         isIndexable: true,
       },
     });
@@ -80,6 +81,7 @@ describe("Performance (e2e)", () => {
         requestedUrl: "https://perf-test.example.com/unsampled",
         normalizedUrl: "https://perf-test.example.com/unsampled",
         finalUrl: "https://perf-test.example.com/unsampled",
+        responseTimeMs: 280,
         statusCode: 200,
         isIndexable: true,
       },
@@ -108,6 +110,7 @@ describe("Performance (e2e)", () => {
     const res = await request(server).get(performanceBase(alice)).set("Cookie", alice.cookieHeader);
     expect(res.status).toBe(200);
     expect(res.body.totalPagesCrawled).toBe(2);
+    expect(res.body.httpTiming).toEqual({ samples: 2, meanMs: 200, slowestMs: 280 });
     expect(res.body.samples).toHaveLength(1);
     expect(res.body.samples[0].status).toBe("COMPLETED");
     expect(res.body.samples[0].lcpMs).toBe(1500);

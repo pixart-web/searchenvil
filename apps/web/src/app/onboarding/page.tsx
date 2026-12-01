@@ -12,7 +12,9 @@ type LoadState = "loading" | "ready" | "unauthenticated";
 export default function OnboardingPage(): React.ReactElement | null {
   const router = useRouter();
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [organization, setOrganization] = useState<Organization | undefined>();
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const organization = organizations.find((item) => item.id === organizationId);
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [crawlError, setCrawlError] = useState<string>();
   const [error, setError] = useState<string | undefined>();
@@ -26,7 +28,8 @@ export default function OnboardingPage(): React.ReactElement | null {
         await apiFetch<CurrentUser>("/auth/me");
         const orgs = await apiFetch<Organization[]>("/organizations");
         if (!cancelled) {
-          setOrganization(orgs[0]);
+          setOrganizations(orgs);
+          setOrganizationId(orgs[0]?.id ?? "");
           setLoadState("ready");
         }
       } catch {
@@ -135,6 +138,14 @@ export default function OnboardingPage(): React.ReactElement | null {
         </p>
 
         <form onSubmit={onSubmit} className="mt-6 space-y-4 text-left" noValidate>
+            {organizations.length > 1 && (
+              <div>
+                <Label htmlFor="workspace">Workspace</Label>
+                <select id="workspace" className="command-site-picker block w-full" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>
+                  {organizations.map((org) => <option value={org.id} key={org.id}>{org.name}</option>)}
+                </select>
+              </div>
+            )}
           <div>
             <Label htmlFor="websiteUrl">Website URL</Label>
             <Input

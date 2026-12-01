@@ -4,6 +4,8 @@
 
 The initial baseline passed `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test:e2e` against an isolated PostgreSQL and Redis instance with all five migrations applied. The first test attempt needed a database connection for the existing worker integration suite. Rerunning with a fresh database and Redis passed.
 
+For current macOS verification results, see [SearchAnvil 0.1.5 QA](qa/PRODUCT_AUDIT_0.1.5.md).
+
 ## Runtime
 
 `pnpm --filter @searchanvil/desktop test` exercises ingress capability checks, Origin rejection, forwarding rules and the gateway CSP against local fixture servers.
@@ -11,7 +13,7 @@ The initial baseline passed `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm bu
 ```sh
 node apps/desktop/scripts/smoke-runtime.cjs
 node apps/desktop/scripts/smoke-electron.cjs \
-  apps/desktop/dist/mac-arm64/SearchAnvil.app/Contents/MacOS/SearchAnvil
+  /Applications/SearchAnvil.app/Contents/MacOS/SearchAnvil
 ```
 
 The runtime test exercises first launch, workspace and project creation, API authorization, persistence after restart, shutdown and an offline Chromium fixture. The Electron test exercises the actual native window, renderer sandbox configuration, popup policy and workspace workflows in a temporary profile. Set `SEARCHANVIL_SMOKE_LIVE=1` to run the public-site crawl, audit, comparison, issue, page, performance and CSV checks against example.com.

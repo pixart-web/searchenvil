@@ -7,6 +7,7 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
 
 export interface ListPagesFilters {
+  siteId?: string;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -21,12 +22,6 @@ const STATUS_RANGES: Record<NonNullable<ListPagesFilters["statusClass"]>, [numbe
   "5xx": [500, 599],
 };
 
-/**
- * Pages are shown for a project's primary site's latest COMPLETED crawl —
- * same one-primary-site scope as Overview/Issues (docs/progress/PHASE-09.md).
- * Unlike Issues, this only needs a completed crawl, not a completed audit
- * run — page facts exist as soon as the crawl finishes.
- */
 @Injectable()
 export class PagesService {
   constructor(
@@ -36,7 +31,7 @@ export class PagesService {
 
   async list(organizationId: string, projectId: string, filters: ListPagesFilters) {
     await this.projectsService.getOrThrow(organizationId, projectId);
-    const crawl = await this.findLatestCompletedCrawl(projectId);
+    const crawl = await this.findLatestCompletedCrawl(projectId, filters.siteId);
     if (!crawl) {
       return { items: [], total: 0, page: 1, pageSize: filters.pageSize ?? DEFAULT_PAGE_SIZE, crawlId: null };
     }
@@ -112,9 +107,9 @@ export class PagesService {
     };
   }
 
-  private async findLatestCompletedCrawl(projectId: string) {
+  private async findLatestCompletedCrawl(projectId: string, siteId?: string) {
     const site = await this.prisma.site.findFirst({
-      where: { projectId },
+      where: { projectId, id: siteId },
       orderBy: { createdAt: "asc" },
     });
     if (!site) return null;

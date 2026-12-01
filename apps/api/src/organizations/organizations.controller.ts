@@ -28,7 +28,7 @@ export class OrganizationsController {
   }
 
   @Patch(":organizationId/members/:memberId")
-  @RequireRole("ADMIN")
+  @RequireRole("OWNER")
   updateMemberRole(
     @Param("organizationId") organizationId: string,
     @Param("memberId") memberId: string,
@@ -38,7 +38,7 @@ export class OrganizationsController {
   }
 
   @Delete(":organizationId/members/:memberId")
-  @RequireRole("ADMIN")
+  @RequireRole("OWNER")
   removeMember(
     @Param("organizationId") organizationId: string,
     @Param("memberId") memberId: string,

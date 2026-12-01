@@ -7,11 +7,12 @@ Run the following commands from the repository root.
 ```sh
 pnpm install --frozen-lockfile
 SEARCHANVIL_NODE_DIST=/absolute/path/to/extracted/node-distribution \
+  SEARCHANVIL_LLAMA_ARCHIVE=/absolute/path/to/llama-b12847-bin-macos-arm64.tar.gz \
   pnpm --filter @searchanvil/desktop stage:mac
-CSC_IDENTITY_AUTO_DISCOVERY=false pnpm --filter @searchanvil/desktop package:mac --arm64
+CSC_IDENTITY_AUTO_DISCOVERY=false pnpm --filter @searchanvil/desktop package:mac --arm64 --publish never
 ```
 
-The staging script accepts `SEARCHANVIL_POSTGRES` and `SEARCHANVIL_REDIS` as absolute paths to the build-host installations. It relocates native dependencies, packages the standalone Next app and production API and worker trees, copies Prisma assets, and downloads the Playwright-matched Chromium. For a repeat build, move the previous staging directory aside first.
+The staging script accepts `SEARCHANVIL_POSTGRES` and `SEARCHANVIL_REDIS` as absolute paths to the build-host installations. It relocates native dependencies, packages the standalone Next app and production API and worker trees, copies Prisma assets, and downloads the Playwright-matched Chromium. For a repeat build, move the previous staging directory aside first. The llama.cpp archive is SHA-256 verified before staging. Model weights are provided separately by selecting the approved GGUF in the application. [Engine archive](https://github.com/ggml-org/llama.cpp/releases/tag/b12847)
 
 Electron Builder emits the app and DMG under `apps/desktop/dist`. The identifier `pt.pixart.searchanvil` matches the requested local bundle identity. Registration with an Apple Developer team remains to be verified when distribution signing is configured. For Developer ID builds, use the Electron Builder signing and notarization environment credentials in the build environment.
 

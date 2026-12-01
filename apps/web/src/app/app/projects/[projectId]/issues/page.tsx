@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Input, Spinner, StatusState, type BadgeSeverity } from "@searchanvil/ui";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import { formatCategoryLabel } from "@/lib/format";
@@ -25,6 +26,7 @@ export default function IssuesPage({
   params: Promise<{ projectId: string }>;
 }): React.ReactElement {
   const { projectId } = use(params);
+  const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
   const [issues, setIssues] = useState<IssueListItem[]>([]);
   const [severityFilter, setSeverityFilter] = useState<IssueSeverity | "">("");
@@ -39,6 +41,7 @@ export default function IssuesPage({
         if (severityFilter) params.set("severity", severityFilter);
         if (categoryFilter) params.set("category", categoryFilter);
         if (search) params.set("search", search);
+        if (siteId) params.set("siteId", siteId);
         const query = params.toString() ? `?${params.toString()}` : "";
 
         const data = await resolveProjectOrg(projectId, (id) =>
@@ -56,7 +59,7 @@ export default function IssuesPage({
     return () => {
       cancelled = true;
     };
-  }, [projectId, severityFilter, categoryFilter, search]);
+  }, [projectId, severityFilter, categoryFilter, search, siteId]);
 
   if (state === "loading" && issues.length === 0) {
     return (

@@ -1,4 +1,5 @@
-import { Controller, Get, Header, Param, UseGuards } from "@nestjs/common";
+import { Controller, Get, Header, Param, Query, UseGuards } from "@nestjs/common";
+import { SiteSelectionQueryDto } from "../sites/dto/site-selection-query.dto";
 import { OrgRolesGuard } from "../auth/guards/org-roles.guard";
 import { RequireRole } from "../auth/decorators/require-role.decorator";
 import { ReportsService } from "./reports.service";
@@ -11,8 +12,12 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get()
-  list(@Param("organizationId") organizationId: string, @Param("projectId") projectId: string) {
-    return this.reportsService.list(organizationId, projectId);
+  list(
+    @Param("organizationId") organizationId: string,
+    @Param("projectId") projectId: string,
+    @Query() query: SiteSelectionQueryDto,
+  ) {
+    return this.reportsService.list(organizationId, projectId, query.siteId);
   }
 
   @Get(":crawlId")

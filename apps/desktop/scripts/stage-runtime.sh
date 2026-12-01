@@ -7,6 +7,7 @@ if [[ -e "$stage" ]]; then
   echo "Move the existing stage at $stage before running a fresh build." >&2
   exit 1
 fi
+: "${SEARCHANVIL_LLAMA_ARCHIVE:?Set to the official llama.cpp b12847 macOS arm64 archive}"
 mkdir -p "$stage"
 stage="$(cd "$stage" && pwd)"
 swift apps/desktop/scripts/build-icon.swift "$stage/../searchanvil.iconset"
@@ -20,6 +21,8 @@ cp "$SEARCHANVIL_NODE_DIST/bin/node" "$stage/node/bin/node"
 cp "$SEARCHANVIL_NODE_DIST/LICENSE" "$stage/node/LICENSE"
 python3 apps/desktop/scripts/stage-native-runtime.py \
   --postgres "$SEARCHANVIL_POSTGRES" --redis "$SEARCHANVIL_REDIS" "$stage/native"
+
+bash apps/desktop/scripts/stage-local-ai.sh "$SEARCHANVIL_LLAMA_ARCHIVE" "$stage/ai"
 
 pnpm db:generate
 pnpm exec turbo run build --filter=@searchanvil/api... --filter=@searchanvil/worker...

@@ -9,6 +9,7 @@ const nextConfig = {
   ...(desktop
     ? {
         output: "standalone",
+        experimental: { isrFlushToDisk: false },
         outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
         env: { NEXT_PUBLIC_API_URL: "/desktop-api" },
       }

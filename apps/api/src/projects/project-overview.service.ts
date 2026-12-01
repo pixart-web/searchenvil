@@ -105,6 +105,7 @@ export class ProjectOverviewService {
           id: issue.id,
           ruleKey: issue.rule.ruleKey,
           title: issue.title,
+          recommendation: issue.rule.recommendation,
           severity: issue.severity,
           impact: issue.impact,
           effort: issue.effort,

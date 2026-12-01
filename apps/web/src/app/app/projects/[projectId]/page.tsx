@@ -12,6 +12,7 @@ import {
   StatusState,
 } from "@searchanvil/ui";
 import { DesktopOverview } from "@/components/desktop-overview";
+import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
 import { formatCategoryLabel, formatRelativeTime } from "@/lib/format";
@@ -25,6 +26,7 @@ export default function ProjectOverviewPage({
   params: Promise<{ projectId: string }>;
 }): React.ReactElement {
   const { projectId } = use(params);
+  const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
   const [overview, setOverview] = useState<ProjectOverview | undefined>();
 
@@ -67,7 +69,7 @@ export default function ProjectOverviewPage({
     );
   }
 
-  const site = overview.sites[0];
+  const site = overview.sites.find((site) => site.id === siteId) ?? overview.sites[0];
 
   if (!site) {
     return (

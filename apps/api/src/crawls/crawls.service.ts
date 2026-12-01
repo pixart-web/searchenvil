@@ -39,7 +39,16 @@ export class CrawlsService {
 
   async list(organizationId: string, projectId: string, siteId: string) {
     await this.sitesService.getOrThrow(organizationId, projectId, siteId);
-    return this.prisma.crawl.findMany({ where: { siteId }, orderBy: { createdAt: "desc" } });
+    const crawls = await this.prisma.crawl.findMany({
+      where: { siteId },
+      orderBy: { createdAt: "desc" },
+      include: { auditRun: { select: { status: true, score: { select: { overallScore: true } } } } },
+    });
+    return crawls.map(({ auditRun, ...crawl }) => ({
+      ...crawl,
+      auditStatus: auditRun?.status ?? null,
+      overallScore: auditRun?.score?.overallScore ?? null,
+    }));
   }
 
   async getOrThrow(organizationId: string, projectId: string, siteId: string, crawlId: string) {
@@ -161,7 +170,7 @@ export class CrawlsService {
     const baseline = baselineCrawlId
       ? await this.getOrThrow(organizationId, projectId, siteId, baselineCrawlId)
       : await this.prisma.crawl.findFirst({
-          where: { siteId, status: "COMPLETED", createdAt: { lt: current.createdAt } },
+          where: { siteId, status: "COMPLETED", auditRun: { score: { isNot: null } }, createdAt: { lt: current.createdAt } },
           orderBy: { createdAt: "desc" },
         });
 

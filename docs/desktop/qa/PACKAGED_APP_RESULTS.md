@@ -4,7 +4,7 @@
 
 The arm64 disk image passed `hdiutil verify`. It was mounted read-only and the app was copied to a disposable Applications directory. The copied app passed `codesign --verify --deep --strict` and ran on Apple Silicon macOS 27.2.1. The bundle minimum is macOS 27.2.
 
-- [DMG](../../../apps/desktop/dist/SearchAnvil-0.1.3-arm64.dmg)
+- Historical installer: `SearchAnvil-0.1.3-arm64.dmg` (removed from the local release folder).
 - [SHA-256 checksums](../../../apps/desktop/dist/SHA256SUMS)
 - [Machine-readable QA results](../../../apps/desktop/dist/QA_RESULTS.json)
 - [Execution log](../../../apps/desktop/dist/QA_EXECUTION.log)

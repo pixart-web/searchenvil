@@ -21,6 +21,8 @@ export function DefaultLink({ href, ...props }: LinkComponentProps): React.React
 
 export interface NavItemDefinition {
   label: string;
+  section?: string;
+  exact?: boolean;
   href: string;
   /** Matched with startsWith against the current path to determine active state. */
   matchPrefix?: string;

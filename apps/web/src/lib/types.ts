@@ -46,6 +46,7 @@ export type IssueCategory =
   | "STRUCTURED_DATA";
 
 export interface TopIssue {
+  recommendation?: string;
   id: string;
   ruleKey: string;
   title: string;
@@ -230,6 +231,7 @@ export interface PerformanceSample {
 }
 
 export interface ProjectPerformance {
+  httpTiming?: { samples: number; meanMs: number | null; slowestMs: number | null };
   crawlId: string | null;
   totalPagesCrawled: number;
   samples: PerformanceSample[];

@@ -60,7 +60,7 @@ async function main() {
     await page.getByRole("button", { name: "View project" }).click();
     await page
       .getByRole("navigation", { name: "Project" })
-      .getByRole("link", { name: "Audits" })
+      .getByRole("link", { name: previous ? "Audits" : "Crawl & audit history" })
       .click();
     await page.getByRole("heading", { name: "Audits" }).waitFor();
     const runCrawl = page.getByRole("button", { name: "Run crawl" });
@@ -94,9 +94,9 @@ async function main() {
       const nav = page.getByRole("navigation", { name: "Project" });
       await page.getByRole("link", { name: "Compare to previous" }).first().click();
       await page.getByRole("heading", { name: "Crawl Comparison" }).waitFor();
-      await nav.getByRole("link", { name: "Issues" }).click();
+      await nav.getByRole("link", { name: previous ? "Issues" : "Forge Priorities", exact: true }).click();
       await page.locator('main a[href*="/issues/"]').first().click();
-      await nav.getByRole("link", { name: "Pages" }).click();
+      await nav.getByRole("link", { name: previous ? "Pages" : "Page Intelligence", exact: true }).click();
       await page.locator('main a[href*="/pages/"]').first().click();
 
       const progress = await page.waitForFunction(
@@ -111,7 +111,7 @@ async function main() {
         { timeout: 60_000, polling: 1000 },
       );
       assert.equal(await progress.jsonValue(), true);
-      await nav.getByRole("link", { name: "Performance" }).click();
+      await nav.getByRole("link", { name: previous ? "Performance" : "Website Performance", exact: true }).click();
       await page
         .getByText(/TTFB \d+ms/)
         .first()
@@ -147,7 +147,7 @@ async function main() {
       }
       assert.equal(await readFile(exportPath, "utf8"), report.text);
       if (process.env.SEARCHANVIL_SMOKE_SCREENSHOT) {
-        await nav.getByRole("link", { name: "Overview" }).click();
+        await nav.getByRole("link", { name: previous ? "Overview" : "Search Health", exact: true }).click();
         await page.getByRole("heading", { name: "Technical health matrix" }).waitFor();
         await page.getByRole("heading", { name: "Forge Priorities" }).waitFor();
         assert.ok(await page.locator(".operations-category").count());
@@ -177,7 +177,7 @@ async function main() {
   };
   await run(seedWorkspace, previous ? path.resolve(previous) : executablePath);
 
-  await run(async (page) => {
+  await run(async (page, electron) => {
     const project = page.getByRole("link", { name: /example/i });
     const signIn = page.getByRole("heading", { name: "Open local workspace" });
     await project.or(signIn).waitFor();
@@ -187,6 +187,42 @@ async function main() {
       await page.getByRole("button", { name: "Sign in" }).click();
     }
     await project.waitFor();
+    await project.click();
+    const nav = page.getByRole("navigation", { name: "Project" });
+    await nav.getByRole("link", { name: "Websites" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Second website");
+    await page.getByLabel("Website URL").fill("https://www.iana.org");
+    await page.getByRole("button", { name: "Add website", exact: true }).click();
+    const selector = page.getByLabel("Active website");
+    await selector.locator("option").filter({ hasText: "Second website" }).waitFor({ state: "attached" });
+    await selector.selectOption({ label: "Second website · https://www.iana.org" });
+    await nav.getByRole("link", { name: "Crawl & audit history" }).click();
+    await page.getByText("No crawls yet", { exact: true }).waitFor();
+    await page.getByRole("spinbutton", { name: "Max pages" }).fill("42");
+    await nav.getByRole("link", { name: "SearchAnvil AI" }).click();
+    await page.getByRole("button", { name: "Select Qwen3-8B GGUF" }).waitFor();
+    await page.getByText(/A scored audit is required/).waitFor();
+    console.log("Verified website creation, website selection, isolated audit history and local AI panel.");
+    if (process.env.SEARCHANVIL_SMOKE_MODEL) {
+      await electron.evaluate(({ dialog }, model) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [model] });
+      }, path.resolve(process.env.SEARCHANVIL_SMOKE_MODEL));
+      await page.getByRole("button", { name: "Select Qwen3-8B GGUF" }).click();
+      await page.getByText("Model verified", { exact: true }).waitFor({ timeout: 45_000 });
+      const draft = await page.evaluate(() => window.searchAnvilDesktop.generateAuditDraft({
+        purpose: "brief", locale: "pt-PT",
+        evidence: '{"score":72,"pages":4,"issues":[{"title":"Missing title","affectedPageCount":2}]}',
+      }));
+      assert.match(draft, /72/);
+      assert.match(draft, /4/);
+      console.log("Verified packaged Electron IPC, model picker validation and sandboxed local inference.");
+    }
+    if (process.env.SEARCHANVIL_SMOKE_LAYOUT_SCREENSHOT) {
+      await nav.getByRole("link", { name: "Search Health", exact: true }).click();
+      await page.getByRole("heading", { name: "Site diagnostics" }).first().waitFor();
+      await page.screenshot({ path: process.env.SEARCHANVIL_SMOKE_LAYOUT_SCREENSHOT });
+    }
+
     console.log(
       previous
         ? "Opened the previous build’s project in the patched build."
