@@ -36,7 +36,15 @@ export interface OpenGraphFact {
   content: string;
 }
 
+export interface HtmlDiagnostics {
+  contentFingerprint: string | null;
+  mobileViewport: boolean;
+  alternates: Array<{ language: string; url: string | null }>;
+  alternatesTruncated: boolean;
+}
+
 export interface PageFacts {
+  diagnostics?: HtmlDiagnostics;
   title: string | undefined;
   metaDescription: string | undefined;
   /** All headings, levels 1–6, in document order — includes H1s (there may be zero, one, or several). */

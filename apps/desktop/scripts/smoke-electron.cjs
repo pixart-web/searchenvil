@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
-const { mkdtemp, readFile, realpath } = require("node:fs/promises");
+const { mkdtemp, readdir, readFile, realpath } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -60,7 +60,7 @@ async function main() {
     await page.getByRole("button", { name: "View project" }).click();
     await page
       .getByRole("navigation", { name: "Project" })
-      .getByRole("link", { name: previous ? "Audits" : "Crawl & audit history" })
+      .getByRole("link", { name: /^(Audits|Crawl & audit history)$/ })
       .click();
     await page.getByRole("heading", { name: "Audits" }).waitFor();
     const runCrawl = page.getByRole("button", { name: "Run crawl" });
@@ -94,9 +94,9 @@ async function main() {
       const nav = page.getByRole("navigation", { name: "Project" });
       await page.getByRole("link", { name: "Compare to previous" }).first().click();
       await page.getByRole("heading", { name: "Crawl Comparison" }).waitFor();
-      await nav.getByRole("link", { name: previous ? "Issues" : "Forge Priorities", exact: true }).click();
+      await nav.getByRole("link", { name: /^(Issues|Forge Priorities)$/, exact: true }).click();
       await page.locator('main a[href*="/issues/"]').first().click();
-      await nav.getByRole("link", { name: previous ? "Pages" : "Page Intelligence", exact: true }).click();
+      await nav.getByRole("link", { name: /^(Pages|Page Intelligence)$/, exact: true }).click();
       await page.locator('main a[href*="/pages/"]').first().click();
 
       const progress = await page.waitForFunction(
@@ -111,7 +111,7 @@ async function main() {
         { timeout: 60_000, polling: 1000 },
       );
       assert.equal(await progress.jsonValue(), true);
-      await nav.getByRole("link", { name: previous ? "Performance" : "Website Performance", exact: true }).click();
+      await nav.getByRole("link", { name: /^(Performance|Website Performance)$/, exact: true }).click();
       await page
         .getByText(/TTFB \d+ms/)
         .first()
@@ -147,7 +147,7 @@ async function main() {
       }
       assert.equal(await readFile(exportPath, "utf8"), report.text);
       if (process.env.SEARCHANVIL_SMOKE_SCREENSHOT) {
-        await nav.getByRole("link", { name: previous ? "Overview" : "Search Health", exact: true }).click();
+        await nav.getByRole("link", { name: /^(Overview|Search Health)$/, exact: true }).click();
         await page.getByRole("heading", { name: "Technical health matrix" }).waitFor();
         await page.getByRole("heading", { name: "Forge Priorities" }).waitFor();
         assert.ok(await page.locator(".operations-category").count());
@@ -187,6 +187,12 @@ async function main() {
       await page.getByRole("button", { name: "Sign in" }).click();
     }
     await project.waitFor();
+    if (previous && process.env.SEARCHANVIL_SMOKE_EXPECT_MIGRATION === "1") {
+      const backups = await readdir(path.join(data, "backups"));
+      assert.ok(backups.some((name) => name.startsWith("pre-migration-")));
+      console.log("Verified pre-migration backup of previous release data.");
+    }
+
     await project.click();
     const nav = page.getByRole("navigation", { name: "Project" });
     await nav.getByRole("link", { name: "Websites" }).click();

@@ -43,6 +43,9 @@ for component in api worker database; do
   cp -R "$source_client" "$generated_dir/client"
 done
 
+mkdir -p "$stage/licenses"
+cp apps/web/src/app/fonts/OFL-*.txt "$stage/licenses/"
+
 NEXT_PUBLIC_SEARCHANVIL_DESKTOP=1 pnpm --filter @searchanvil/web build
 cp -R apps/web/.next/standalone "$stage/web"
 cp -R apps/web/.next/static "$stage/web/apps/web/.next/static"

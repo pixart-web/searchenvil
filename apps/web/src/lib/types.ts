@@ -193,6 +193,11 @@ export interface PageAffectingIssue {
 }
 
 export interface CrawlPageDetail extends CrawlPageListItem {
+  htmlDiagnostics?: {
+    mobileViewport: boolean;
+    alternates: Array<{ language: string; url: string | null }>;
+    alternatesTruncated: boolean;
+  } | null;
   requestedUrl: string;
   finalUrl: string;
   redirectChain: string[] | null;

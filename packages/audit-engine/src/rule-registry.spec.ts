@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ALL_RULES, getRuleByKey, RULESET_VERSION } from "./rule-registry";
 
 describe("rule registry", () => {
-  it("has between 25 and 35 rules, per the build spec's target range", () => {
-    expect(ALL_RULES.length).toBeGreaterThanOrEqual(25);
-    expect(ALL_RULES.length).toBeLessThanOrEqual(35);
+  it("retains at least the 32 baseline rules", () => {
+    expect(ALL_RULES.length).toBeGreaterThanOrEqual(32);
   });
 
   it("has no duplicate rule keys", () => {

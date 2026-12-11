@@ -1,3 +1,4 @@
+import { Prisma } from "@searchanvil/database";
 import { normalizeUrl } from "@searchanvil/shared";
 import type { CrawlPageResult } from "@searchanvil/crawler";
 import type { PrismaClient } from "@searchanvil/database";
@@ -20,6 +21,8 @@ export async function persistCrawlPage(
   const h1 = page.facts?.headings.find((h) => h.level === 1)?.text;
   const isIndexable = computeIsIndexable(page.facts?.metaRobots, page.xRobotsTag);
 
+  const htmlDiagnostics = page.facts?.diagnostics ? { ...page.facts.diagnostics } : Prisma.DbNull;
+
   const crawlPage = await prisma.crawlPage.upsert({
     where: { crawlId_normalizedUrl: { crawlId, normalizedUrl: page.normalizedUrl } },
     create: {
@@ -41,6 +44,7 @@ export async function persistCrawlPage(
       xRobotsTag: page.xRobotsTag,
       language: page.facts?.language,
       wordCount: page.facts?.wordCount,
+      htmlDiagnostics,
       isIndexable,
       openGraph: page.facts?.openGraph.length ? (page.facts.openGraph as object) : undefined,
       depth: page.depth,
@@ -63,6 +67,7 @@ export async function persistCrawlPage(
       xRobotsTag: page.xRobotsTag,
       language: page.facts?.language,
       wordCount: page.facts?.wordCount,
+      htmlDiagnostics,
       isIndexable,
       openGraph: page.facts?.openGraph.length ? (page.facts.openGraph as object) : undefined,
       depth: page.depth,

@@ -179,6 +179,7 @@ model CrawlPage {
   xRobotsTag       String?
   language         String?
   wordCount        Int?
+  htmlDiagnostics  Json?
   isIndexable      Boolean  @default(true)
   openGraph        Json?
   depth            Int      @default(0)

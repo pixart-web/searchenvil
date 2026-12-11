@@ -1,3 +1,5 @@
+import { htmlDiagnosticsRules } from "./rules/html-diagnostics";
+
 import { technicalRules } from "./rules/technical";
 import { indexabilityRules } from "./rules/indexability";
 import { contentRules } from "./rules/content";
@@ -13,9 +15,10 @@ export const ALL_RULES: AuditRuleDefinition[] = [
   ...internalLinkingRules,
   ...structuredDataRules,
   ...performanceRules,
+  ...htmlDiagnosticsRules,
 ];
 
-export const RULESET_VERSION = "2026.1";
+export const RULESET_VERSION = "2026.2";
 
 const byKey = new Map<string, AuditRuleDefinition>();
 for (const rule of ALL_RULES) {

@@ -111,3 +111,20 @@ describe("extractPageFacts", () => {
     ]);
   });
 });
+
+describe("HTML diagnostics", () => {
+  it("hashes equivalent main text without navigation or scripts and limits collected alternates", () => {
+    const text = "sample text for the main content of this page ".repeat(5);
+    const first = extractPageFacts(`<head><meta name="viewport" content="initial-scale=1, width=device-width"><link rel="alternate" hreflang="PT-PT" href="/pt"></head><nav>One</nav><main>${text}<script>one</script></main>`, BASE_URL);
+    const second = extractPageFacts(`<nav>Two</nav><main>${text}</main>`, BASE_URL);
+    expect(first.diagnostics?.contentFingerprint).toMatch(/^v1:[a-f0-9]{64}$/);
+    expect(first.diagnostics?.contentFingerprint).toBe(second.diagnostics?.contentFingerprint);
+    expect(first.diagnostics?.mobileViewport).toBe(true);
+    expect(first.diagnostics?.alternates).toEqual([{ language: "pt-pt", url: new URL("/pt", BASE_URL).href }]);
+    const capped = extractPageFacts(`<head>${'<link rel="alternate" hreflang="en" href="mailto:a@example.com">'.repeat(101)}</head><main>short</main>`, BASE_URL);
+    expect(capped.diagnostics?.contentFingerprint).toBeNull();
+    expect(capped.diagnostics?.alternates).toHaveLength(100);
+    expect(capped.diagnostics?.alternates[0]?.url).toBeNull();
+    expect(capped.diagnostics?.alternatesTruncated).toBe(true);
+  });
+});

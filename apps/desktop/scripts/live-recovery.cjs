@@ -83,11 +83,13 @@ async function main() {
     }
     if (req.url === "/" || req.url === "/child") {
       res.setHeader("content-type", "text/html");
-      res.end(
-        req.url === "/"
-          ? '<html><body><a href="/child">Child</a></body></html>'
-          : "<html><body>Child fixture</body></html>",
-      );
+      const text = "This release fixture contains enough words to validate duplicate main content. " +
+        "Both routes serve the same article with different page chrome. The audit should group the two affected pages and include evidence for each one.";
+      const alternate = req.url === "/" ? '<link rel="alternate" hreflang="pt-PT" href="/child"><link rel="alternate" hreflang="bad_tag" href="/child">' : "";
+      res.end(`<!doctype html><html><head><title>Fixture</title>${alternate}</head><body>
+        <nav>${req.url === "/" ? '<a href="/child">Child</a>' : 'Child navigation'}</nav>
+        <main><p>${text}</p></main>
+      </body></html>`);
       return;
     }
     res.writeHead(404).end();
@@ -280,6 +282,58 @@ async function main() {
 
     const baseline = await complete((await create()).id);
     assert.ok(baseline.auditRun.score);
+    if (process.env.SEARCHANVIL_QA_HTML_DIAGNOSTICS === "1") {
+      const issues = await api("GET", endpoint + "/" + baseline.id + "/issues", undefined, 200);
+      const byRule = new Map(issues.map((issue) => [issue.rule.ruleKey, issue.affectedPageCount]));
+      assert.equal(byRule.get("duplicate-main-content"), 2);
+      assert.equal(byRule.get("missing-responsive-viewport"), 2);
+      assert.equal(byRule.get("missing-hreflang-return-link"), 1);
+      assert.equal(byRule.get("invalid-hreflang-declaration"), 1);
+      assert.ok(baseline.pages.every((page) => page.htmlDiagnostics?.contentFingerprint?.startsWith("v1:")));
+      const csv = await fetch(`${current.origin}/desktop-api/api/v1${parent}/${project.id}/reports/${baseline.id}/export.csv`, {
+        headers: { "x-searchanvil-window": current.capability, cookie: session.join("; ") },
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(csv.status, 200);
+      assert.match(csv.headers.get("content-type"), /^text\/csv/);
+      const csvText = await csv.text();
+      for (const rule of ["duplicate-main-content", "missing-responsive-viewport", "missing-hreflang-return-link", "invalid-hreflang-declaration"]) {
+        assert.match(csvText, new RegExp(`^${rule},`, "m"));
+      }
+
+      const { chromium } = require(require.resolve("playwright-core", {
+        paths: [path.dirname(require.resolve("@searchanvil/performance", { paths: [worker] }))],
+      }));
+      const browserName = (await fs.readFile(path.join(staged, "chromium", "executable"), "utf8")).trim();
+      const browser = await chromium.launch({
+        executablePath: path.join(staged, "chromium", "Chromium.app", "Contents", "MacOS", browserName),
+      });
+      try {
+        const context = await browser.newContext();
+        await context.addCookies(session.map((pair) => {
+          const index = pair.indexOf("=");
+          return { name: pair.slice(0, index), value: pair.slice(index + 1), url: current.origin };
+        }));
+        await context.route("**/*", (route) => {
+          if (new URL(route.request().url()).origin !== current.origin) return route.abort();
+          return route.continue({ headers: { ...route.request().headers(), "x-searchanvil-window": current.capability } });
+        });
+        const page = await context.newPage();
+        const homePage = baseline.pages.find(({ finalUrl }) => new URL(finalUrl).pathname === "/");
+        assert.ok(homePage);
+        await page.goto(`${current.origin}/app/projects/${project.id}/pages/${homePage.id}`);
+        const diagnosticsHeading = page.getByText("Mobile & language declarations", { exact: true });
+        await diagnosticsHeading.waitFor();
+        await page.getByText("Repeated main text", { exact: true }).waitFor();
+        await page.getByText("Missing hreflang return link", { exact: true }).waitFor();
+        await diagnosticsHeading.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(work, "html-diagnostics.png") });
+      } finally {
+        await browser.close();
+      }
+      console.log("Verified HTML diagnosis from live crawl through persistence, the issues API, CSV and the page detail UI.");
+    }
+
     const cancelled = await create();
     await api("PATCH", endpoint + "/" + cancelled.id + "/cancel", undefined, 200);
     assert.equal((await state(cancelled.id)).status, "CANCELLED");

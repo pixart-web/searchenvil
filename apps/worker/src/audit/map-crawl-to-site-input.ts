@@ -1,4 +1,4 @@
-import type { HeadingInput, SiteInput } from "@searchanvil/audit-engine";
+import type { HeadingInput, PageInput, SiteInput } from "@searchanvil/audit-engine";
 import type { PrismaClient } from "@searchanvil/database";
 
 /**
@@ -27,6 +27,7 @@ export async function mapCrawlToSiteInput(prisma: PrismaClient, crawlId: string)
       metaRobots: page.metaRobots ?? undefined,
       xRobotsTag: page.xRobotsTag ?? undefined,
       language: page.language ?? undefined,
+      htmlDiagnostics: (page.htmlDiagnostics as PageInput["htmlDiagnostics"] | null) ?? undefined,
       wordCount: page.wordCount ?? undefined,
       isIndexable: page.isIndexable,
       depth: page.depth,

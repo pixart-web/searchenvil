@@ -57,6 +57,12 @@ export interface PagePerformanceInput {
 }
 
 export interface PageInput {
+  htmlDiagnostics?: {
+    contentFingerprint: string | null;
+    mobileViewport: boolean;
+    alternates: Array<{ language: string; url: string | null }>;
+    alternatesTruncated: boolean;
+  };
   id: string;
   url: string;
   statusCode: number | undefined;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as cheerio from "cheerio";
 import { isSameOrigin } from "@searchanvil/shared";
 import type {
@@ -105,7 +106,29 @@ export function extractPageFacts(html: string, pageUrl: string): PageFacts {
     }
   });
 
+  const main = $("main, [role=main]").first();
+  const content = (main.length ? main : $("body")).clone();
+  content.find('script, style, noscript, template, nav, header, footer, aside, [hidden], [aria-hidden="true"]').remove();
+  const meaningfulText = collapseWhitespace(content.text()).normalize("NFC");
+  const declarations = $('head link[rel~="alternate" i][hreflang]');
+  const alternates = declarations.slice(0, 100).map((_, element) => {
+    const language = ($(element).attr("hreflang") ?? "").trim().toLowerCase().slice(0, 100);
+    const href = ($(element).attr("href") ?? "").trim();
+    const resolved = href && href.length <= 2048 ? resolveUrl(href, pageUrl) : undefined;
+    const url = resolved && /^https?:\/\//i.test(resolved) ? resolved : null;
+    return { language, url };
+  }).get();
+  const viewport = $('head meta[name="viewport" i]').first().attr("content") ?? "";
+
   return {
+    diagnostics: {
+      contentFingerprint: meaningfulText.split(" ").length >= 30
+        ? "v1:" + createHash("sha256").update(meaningfulText).digest("hex")
+        : null,
+      mobileViewport: /(?:^|[,;])\s*width\s*=\s*device-width\s*(?=[,;]|$)/i.test(viewport),
+      alternates,
+      alternatesTruncated: declarations.length > 100,
+    },
     title,
     metaDescription,
     headings,

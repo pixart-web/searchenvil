@@ -159,6 +159,21 @@ export default function PageDetailPage({
         </Card>
       </div>
 
+      {page.htmlDiagnostics && (
+        <Card>
+          <CardHeader><CardTitle>Mobile &amp; language declarations</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            <Field label="Device-width viewport" value={page.htmlDiagnostics.mobileViewport ? "Declared" : "Not declared"} />
+            <Field label="Hreflang alternates" value={`${page.htmlDiagnostics.alternates.length}${page.htmlDiagnostics.alternatesTruncated ? "+" : ""}`} />
+            <ul className="list-inside list-disc break-all text-sm text-steel-300">
+              {page.htmlDiagnostics.alternates.map(({ language, url }, index) => (
+                <li key={index}>{language || "Missing language"} · {url ?? "Invalid destination"}</li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Issues affecting this page ({page.issues.length})</CardTitle>
