@@ -1,11 +1,11 @@
 {
   "name": "@searchanvil/desktop",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "SearchAnvil for macOS",
   "main": "main.cjs",
   "scripts": {
-    "test": "node --test runtime.test.cjs",
+    "test": "node --test runtime.test.cjs research-store.test.cjs",
     "package:mac": "electron-builder --mac dmg",
     "stage:mac": "bash scripts/stage-runtime.sh"
   },
@@ -22,6 +22,7 @@
     "files": [
       "main.cjs",
       "local-ai.cjs",
+      "research-store.cjs",
       "runtime.cjs",
       "preload.cjs",
       "supervisor.cjs",

@@ -1,3 +1,5 @@
+import type { RenderedPageFacts } from "@searchanvil/shared";
+
 export type PerformanceStatus = "COMPLETED" | "FAILED";
 
 export interface PerformanceMetrics {
@@ -7,6 +9,7 @@ export interface PerformanceMetrics {
   loadTimeMs?: number;
   lcpMs?: number;
   cls?: number;
+  rendered?: RenderedPageFacts;
   errorMessage?: string;
 }
 

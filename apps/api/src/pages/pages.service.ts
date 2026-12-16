@@ -73,6 +73,7 @@ export class PagesService {
         images: true,
         structuredData: true,
         outboundLinks: true,
+        performance: { select: { rendered: true, analyzedAt: true } },
         crawl: { include: { site: true } },
       },
     });

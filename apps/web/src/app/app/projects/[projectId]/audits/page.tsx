@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, Spinner, StatusState } from "@searchanvil/ui";
+import { AuditHistoryTrend } from "@/components/audit-history-trend";
 import { useProjectSite } from "@/lib/project-site";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
@@ -28,6 +29,12 @@ function scoreTone(score: number | null): "success" | "warning" | "danger" | "ne
   return "danger";
 }
 
+const initialOptions = {
+  urls: "", includePaths: "", excludePaths: "", userAgent: "", additionalRobots: "",
+  sourceTerms: "", cssSelectors: "", requestDelayMs: "", scheduledAt: "",
+};
+const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
 export default function AuditsListPage({
   params,
 }: {
@@ -44,6 +51,8 @@ export default function AuditsListPage({
   const [revision, setRevision] = useState(0);
   const [maxPages, setMaxPages] = useState(100);
   const [maxDepth, setMaxDepth] = useState(5);
+  const [options, setOptions] = useState(initialOptions);
+  const [listMode, setListMode] = useState(false);
 
   async function changeCrawl(siteId: string, crawlId?: string): Promise<void> {
     setAction(crawlId ?? "start");
@@ -51,7 +60,20 @@ export default function AuditsListPage({
     try {
       const path = `/organizations/${organizationId}/projects/${projectId}/sites/${siteId}/crawls`;
       if (crawlId) await apiFetch(path + `/${crawlId}/cancel`, { method: "PATCH" });
-      else await apiFetch(path, { method: "POST", body: { maxPages, maxDepth } });
+      else {
+        const { urls, includePaths, excludePaths, userAgent, additionalRobots, sourceTerms,
+          cssSelectors, requestDelayMs, scheduledAt } = options;
+        await apiFetch(path, { method: "POST", body: {
+          maxPages, maxDepth,
+          urls: listMode ? lines(urls) : undefined,
+          includePaths: lines(includePaths), excludePaths: lines(excludePaths),
+          userAgent: userAgent.trim() || undefined,
+          additionalRobots: additionalRobots.trim() || undefined,
+          sourceTerms: lines(sourceTerms), cssSelectors: lines(cssSelectors),
+          requestDelayMs: requestDelayMs === "" ? undefined : Number(requestDelayMs),
+          scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
+        } });
+      }
       setRevision((current) => current + 1);
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : "Could not update the crawl.");
@@ -132,7 +154,7 @@ export default function AuditsListPage({
 
   return (
     <div className="space-y-4">
-      <header className="flex items-center justify-between gap-4">
+      <header className="space-y-4">
         <div>
           <h1 className="text-xl font-semibold text-steel-100">Audits</h1>
           <p className="text-sm text-steel-400">
@@ -140,10 +162,11 @@ export default function AuditsListPage({
           </p>
         </div>
         {site && (
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+          <form className="space-y-3" onSubmit={(event) => {
             event.preventDefault();
             void changeCrawl(site.id);
           }}>
+            <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs text-steel-400">Max pages
               <input className="command-site-picker block w-24" type="number" min={1} max={1000} required value={Number.isNaN(maxPages) ? "" : maxPages} onChange={(event) => setMaxPages(event.target.valueAsNumber)} />
             </label>
@@ -154,8 +177,41 @@ export default function AuditsListPage({
             isLoading={action === "start"}
             disabled={Boolean(action) || crawls.some((crawl) => activeStatuses.has(crawl.status))}
           >
-            Run crawl
+            {options.scheduledAt ? "Schedule crawl" : "Run crawl"}
           </Button>
+          </div>
+          <details className="rounded border border-forge-800 p-3">
+            <summary className="cursor-pointer font-medium">Advanced crawl options</summary>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <label className="text-sm">Crawl targets
+                <select className="command-site-picker block" value={listMode ? "list" : "site"} onChange={(event) => setListMode(event.target.value === "list")}>
+                  <option value="site">Discover website pages</option><option value="list">Crawl a list of URLs</option>
+                </select>
+              </label>
+              <label className="text-sm">Schedule for local time
+                <input className="command-site-picker block" type="datetime-local" value={options.scheduledAt} onChange={(event) => setOptions({...options,scheduledAt:event.target.value})} />
+              </label>
+              {listMode && <label className="text-sm md:col-span-2">URLs or root-relative paths, one per line
+                <textarea className="command-site-picker block w-full" rows={4} maxLength={80000} value={options.urls} onChange={(event) => setOptions({...options,urls:event.target.value})} />
+              </label>}
+              <label className="text-sm">User agent
+                <input className="command-site-picker block w-full" maxLength={180} value={options.userAgent} onChange={(event) => setOptions({...options,userAgent:event.target.value})} />
+              </label>
+              <label className="text-sm">Minimum spacing between requests (ms)
+                <input className="command-site-picker block" type="number" min={0} max={5000} step={1} value={options.requestDelayMs} onChange={(event) => setOptions({...options,requestDelayMs:event.target.value})} />
+              </label>
+              {([
+                ["includePaths", "Include path prefixes"],
+                ["excludePaths", "Exclude path prefixes"],
+                ["sourceTerms", "Exact source text to find"],
+                ["cssSelectors", "CSS selectors for text extraction"],
+                ["additionalRobots", "Additional robots.txt rules"],
+              ] as const).map(([field,label]) => <label key={field} className="text-sm">{label}
+                <textarea className="command-site-picker block w-full" rows={3} maxLength={field === "additionalRobots" ? 4096 : 8000} value={options[field]} onChange={(event) => setOptions({...options,[field]:event.target.value})} />
+              </label>)}
+            </div>
+            <p className="mt-2 text-xs text-steel-400">Enter one value per line. Filters constrain discovery and redirects. A crawl can run only while the app or server is available.</p>
+          </details>
           </form>
         )}
       </header>
@@ -164,6 +220,8 @@ export default function AuditsListPage({
           {actionError}
         </p>
       )}
+
+      <AuditHistoryTrend crawls={crawls} />
 
       {crawls.length === 0 ? (
         <StatusState
@@ -185,6 +243,9 @@ export default function AuditsListPage({
                     : formatRelativeTime(crawl.createdAt)}
                 </p>
                 <p className="text-xs text-steel-500">{crawl.pagesCrawled} pages crawled</p>
+                {crawl.status === "PENDING" && crawl.config?.scheduledAt && <p className="text-xs text-steel-400">
+                  Scheduled for {new Date(crawl.config.scheduledAt).toLocaleString()}
+                </p>}
                 {desktop && crawl.errorMessage && (
                   <p className="mt-1 break-words text-xs text-danger">{crawl.errorMessage}</p>
                 )}
@@ -210,6 +271,10 @@ export default function AuditsListPage({
                 {crawl.overallScore !== null ? (
                   <Badge tone={scoreTone(crawl.overallScore)}>Score {crawl.overallScore}</Badge>
                 ) : null}
+                {crawl.status === "COMPLETED" && <Link
+                  href={`/app/projects/${projectId}/audits/${crawl.id}/architecture`}
+                  className="rounded border border-forge-700 px-3 py-1 text-xs font-medium text-steel-300"
+                >Architecture</Link>}
                 {comparableIds.has(crawl.id) ? (
                   <Link
                     href={`/app/projects/${projectId}/audits/${crawl.id}/compare`}

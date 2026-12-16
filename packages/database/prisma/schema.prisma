@@ -104,8 +104,32 @@ model Project {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   sites        Site[]
 
+  seoTasks     SeoTask[]
+
   @@index([organizationId])
   @@map("projects")
+}
+
+enum SeoTaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  ARCHIVED
+}
+
+model SeoTask {
+  id        String        @id @default(uuid())
+  projectId String
+  title     String        @db.VarChar(180)
+  status    SeoTaskStatus @default(TODO)
+  dueDate   DateTime?     @db.Date
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status, dueDate])
+  @@map("seo_tasks")
 }
 
 model Site {
@@ -119,8 +143,30 @@ model Site {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   crawls  Crawl[]
 
+  monitor SiteMonitor?
+
   @@unique([projectId, rootUrl])
   @@map("sites")
+}
+
+model SiteMonitor {
+  siteId           String    @id
+  enabled          Boolean   @default(false)
+  intervalMinutes  Int       @default(1440)
+  adaptive         Boolean   @default(true)
+  maxPages         Int       @default(100)
+  priorityPaths    String[]  @default([])
+  cssSelectors     String[]  @default([])
+  sourceTerms      String[]  @default([])
+  nextRunAt        DateTime?
+  dispatchCrawlId  String?
+  updatedAt        DateTime  @updatedAt
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@index([dispatchCrawlId])
+  @@map("site_monitors")
 }
 
 enum CrawlStatus {
@@ -144,6 +190,7 @@ model Crawl {
   pagesCrawled   Int         @default(0)
   sitemapUrls    Json?
   robotsTxtFound Boolean     @default(false)
+  robotsFingerprint String?
   errorMessage   String?
   startedAt      DateTime?
   finishedAt     DateTime?
@@ -223,6 +270,7 @@ model PagePerformance {
   loadTimeMs          Int?
   lcpMs               Int?
   cls                 Float?
+  rendered            Json?
   errorMessage        String?
   analyzedAt          DateTime?
   createdAt           DateTime          @default(now())

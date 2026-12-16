@@ -1,4 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { isIP } from "node:net";
+import { isBlockedAddress } from "@searchanvil/crawler";
+import { collectGooglePerformance } from "./google-performance";
+import type { PerformanceInsightsDto } from "./performance-insights.dto";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../common/prisma/prisma.service";
 import { ProjectsService } from "../projects/projects.service";
 
@@ -14,6 +18,30 @@ export class PerformanceService {
     private readonly prisma: PrismaService,
     private readonly projectsService: ProjectsService,
   ) {}
+
+  async insights(organizationId: string, projectId: string, input: PerformanceInsightsDto) {
+    await this.projectsService.getOrThrow(organizationId, projectId);
+    const site = await this.prisma.site.findFirst({
+      where: { id: input.siteId, projectId }, select: { id: true, rootUrl: true },
+    });
+    if (!site) throw new NotFoundException("Website not found.");
+    const root = new URL(site.rootUrl);
+    const page = input.pageId ? await this.prisma.crawlPage.findFirst({
+      where: { id: input.pageId, crawl: { siteId: site.id, status: "COMPLETED" } },
+      select: { finalUrl: true },
+    }) : null;
+    if (input.pageId && !page) throw new NotFoundException("Page not found for this website.");
+    const target = page ? new URL(page.finalUrl) : root;
+    const host = target.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    const publicHost = isIP(host) ? !isBlockedAddress(host) : host.includes(".") && !/\.(?:local|localhost|internal|test|invalid)$/.test(host);
+    if (!publicHost || !["http:", "https:"].includes(target.protocol) || target.origin !== root.origin ||
+        target.username || target.password) {
+      throw new BadRequestException("Performance Insights requires a public URL on the selected website.");
+    }
+    target.search = "";
+    target.hash = "";
+    return collectGooglePerformance(target, input.device, input.apiKey ?? (process.env.GOOGLE_PERFORMANCE_API_KEY?.trim() || undefined));
+  }
 
   async list(organizationId: string, projectId: string, siteId?: string) {
     await this.projectsService.getOrThrow(organizationId, projectId);

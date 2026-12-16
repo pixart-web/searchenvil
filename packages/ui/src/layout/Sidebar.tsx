@@ -71,13 +71,25 @@ export function Sidebar({
 export const PROJECT_NAV_ITEMS = (projectId: string): NavItemDefinition[] => {
   const base = `/app/projects/${projectId}`;
   return [
-    { label: "Search Health", href: base, section: "Workspace", exact: true },
-    { label: "Websites", href: `${base}/websites`, section: "Workspace" },
-    { label: "Crawl & audit history", href: `${base}/audits`, section: "Website intelligence" },
-    { label: "Forge Priorities", href: `${base}/issues`, section: "Website intelligence" },
-    { label: "Page Intelligence", href: `${base}/pages`, section: "Website intelligence" },
-    { label: "Website Performance", href: `${base}/performance`, section: "Website intelligence" },
-    { label: "Reports", href: `${base}/reports`, section: "Deliverables" },
-    { label: "SearchAnvil AI", href: `${base}/ai`, section: "Deliverables" },
+    { label: "Search Health", href: base, section: "Overview & properties", exact: true },
+    { label: "Platform modules", href: `${base}/modules`, section: "Overview & properties" },
+    { label: "Websites", href: `${base}/websites`, section: "Overview & properties" },
+    { label: "Portfolio", href: `${base}/portfolio`, section: "Overview & properties" },
+    { label: "Crawl & audit history", href: `${base}/audits`, section: "Audit & fix" },
+    { label: "Website monitoring", href: `${base}/monitoring`, section: "Audit & fix" },
+    { label: "Forge Priorities", href: `${base}/issues`, section: "Audit & fix" },
+    { label: "SEO plan", href: `${base}/seo-plan`, section: "Audit & fix" },
+    { label: "Page Intelligence", href: `${base}/pages`, section: "Audit & fix" },
+    { label: "Website Performance", href: `${base}/performance`, section: "Audit & fix" },
+    { label: "Site Explorer", href: `${base}/explorer`, section: "Research & competitors" },
+    { label: "Keywords Explorer", href: `${base}/research`, section: "Research & competitors" },
+    { label: "Local Rank Tracker", href: `${base}/local-rank`, section: "Research & competitors" },
+    { label: "Acquisition", href: `${base}/acquisition`, section: "Traffic & acquisition" },
+    { label: "Backlink Explorer", href: `${base}/backlinks`, section: "Links & opportunities" },
+    { label: "Disavow", href: `${base}/disavow`, section: "Links & opportunities" },
+    { label: "Editorial tools", href: `${base}/editorial`, section: "Content & AI" },
+    { label: "SearchAnvil AI", href: `${base}/ai`, section: "Content & AI" },
+    { label: "Reports", href: `${base}/reports`, section: "Reporting & exports" },
+    { label: "Report Builder", href: `${base}/report-builder`, section: "Reporting & exports" },
   ];
 };

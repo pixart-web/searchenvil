@@ -93,6 +93,10 @@ export async function processCrawlJob(deps: ProcessCrawlJobDeps, crawlId: string
     // All page rows must exist before link target resolution can be correct.
     await Promise.all(persistPromises);
     if (persistenceError && !controller.signal.aborted) throw persistenceError;
+    if (!controller.signal.aborted && result.pages.length === 0 &&
+        (config.urls || config.includePaths?.length || config.excludePaths?.length || config.additionalRobots)) {
+      throw new Error("No URLs matched the crawl scope and robots rules.");
+    }
     if (
       !controller.signal.aborted &&
       result.pages.length > 0 &&
@@ -110,6 +114,7 @@ export async function processCrawlJob(deps: ProcessCrawlJobDeps, crawlId: string
         finishedAt: new Date(),
         sitemapUrls: result.sitemapUrls,
         robotsTxtFound: result.robotsTxtFound,
+        robotsFingerprint: result.robotsFingerprint ?? null,
       },
     });
 

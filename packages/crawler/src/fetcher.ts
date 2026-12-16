@@ -30,6 +30,9 @@ function isLiteralBlockedIp(hostname: string): boolean {
 export interface FetchOptions {
   userAgent: string;
   timeoutMs: number;
+  /** Additional caller-supplied scope, evaluated before every hop. */
+  allowUrl?: (url: URL) => boolean;
+  beforeRequest?: () => Promise<void>;
   /**
    * Overrides the SSRF-safe shared Agent. Production code should never pass
    * this — it exists so tests can point at a local fixture server (which is
@@ -66,6 +69,9 @@ export async function safeFetch(url: string, options: FetchOptions): Promise<Fet
     }
 
     const parsed = new URL(currentUrl);
+    if (options.allowUrl && !options.allowUrl(parsed)) {
+      return failure(url, redirectChain, startedAt, "URL outside the configured crawl scope.");
+    }
     if (!options.dispatcher && isLiteralBlockedIp(parsed.hostname)) {
       return failure(
         url,
@@ -76,6 +82,8 @@ export async function safeFetch(url: string, options: FetchOptions): Promise<Fet
     }
 
     try {
+      await options.beforeRequest?.();
+      options.signal?.throwIfAborted();
       const response = await request(currentUrl, {
         method: "GET",
         dispatcher: options.dispatcher ?? getAgent(),
@@ -98,12 +106,27 @@ export async function safeFetch(url: string, options: FetchOptions): Promise<Fet
       const body = await readBodyBounded(response.body, MAX_RESPONSE_BYTES);
       const contentType = firstHeader(response.headers["content-type"]);
 
+      const hsts = firstHeader(response.headers["strict-transport-security"]) ?? "";
+      const nosniff = firstHeader(response.headers["x-content-type-options"]);
+      const responseHeaders = Object.fromEntries([
+        "content-type", "cache-control", "x-robots-tag", "strict-transport-security",
+        "x-content-type-options", "content-language", "last-modified",
+      ].flatMap((name) => {
+        const value = firstHeader(response.headers[name]);
+        return value === undefined ? [] : [[name, value.slice(0, 256)]];
+      }));
       return {
         requestedUrl: url,
         finalUrl: currentUrl,
         redirectChain,
         statusCode: status,
         contentType,
+        responseHeaders,
+        securityHeaders: {
+          https: parsed.protocol === "https:",
+          hsts: /(?:^|;)\s*max-age\s*=\s*"?0*[1-9]\d*"?\s*(?=;|$)/i.test(hsts),
+          nosniff: nosniff?.trim().toLowerCase() === "nosniff",
+        },
         xRobotsTag: firstHeader(response.headers["x-robots-tag"]),
         responseTimeMs: Date.now() - startedAt,
         htmlSizeBytes: body ? Buffer.byteLength(body) : undefined,

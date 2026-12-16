@@ -72,6 +72,12 @@ describe("Pages (e2e)", () => {
         images: { create: [{ src: "/logo.png", hasAlt: true, altText: "Logo" }] },
       },
     });
+    await prisma.pagePerformance.create({
+      data: { pageId: home.id, status: "COMPLETED", rendered: {
+        url: home.finalUrl, title: "Rendered title", description: null, canonical: null, robots: null, h1: null,
+      }},
+    });
+
     const broken = await prisma.crawlPage.create({
       data: {
         crawlId: crawl.id,
@@ -193,17 +199,19 @@ describe("Pages (e2e)", () => {
     expect(res.status).toBe(200);
     expect(res.body.statusCode).toBe(404);
     expect(res.body.inboundLinkCount).toBe(1);
+    expect(res.body.performance).toBeNull();
     expect(res.body.issues).toHaveLength(1);
     expect(res.body.issues[0].ruleKey).toBe("http-4xx-error-pages-itest");
   });
 
-  it("returns images on the page's technical profile", async () => {
+  it("returns images and persisted rendered facts on the page's technical profile", async () => {
     const server = app.getHttpServer();
     const res = await request(server)
       .get(`${pagesBase(alice)}/${homeId}`)
       .set("Cookie", alice.cookieHeader);
     expect(res.body.images).toHaveLength(1);
     expect(res.body.images[0].altText).toBe("Logo");
+    expect(res.body.performance.rendered.title).toBe("Rendered title");
     expect(res.body.inboundLinkCount).toBe(0);
     expect(res.body.issues).toHaveLength(0);
   });

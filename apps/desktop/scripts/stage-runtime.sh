@@ -39,8 +39,8 @@ for component in api worker database; do
   prisma_client=$(find "$stage/$component/node_modules/.pnpm" -path '*/@prisma/client' -type d -print -quit)
   test -n "$prisma_client"
   generated_dir="$(dirname "$(dirname "$prisma_client")")/.prisma"
-  mkdir -p "$generated_dir"
-  cp -R "$source_client" "$generated_dir/client"
+  mkdir -p "$generated_dir/client"
+  cp -R "$source_client/." "$generated_dir/client/"
 done
 
 mkdir -p "$stage/licenses"

@@ -1,3 +1,5 @@
+import type { SecurityHeaderFacts, TechnicalMarkupFacts } from "@searchanvil/shared";
+
 /**
  * Facts only — no SEO interpretation lives in this package. A rule like
  * "missing title is bad" belongs to @searchanvil/audit-engine, which
@@ -38,9 +40,15 @@ export interface OpenGraphFact {
 
 export interface HtmlDiagnostics {
   contentFingerprint: string | null;
+  nearContentV1?: number[];
+  structuredDataFingerprint?: string;
   mobileViewport: boolean;
   alternates: Array<{ language: string; url: string | null }>;
   alternatesTruncated: boolean;
+  markup?: TechnicalMarkupFacts;
+  securityHeaders?: SecurityHeaderFacts;
+  responseHeaders?: Record<string, string>;
+  custom?: { sourceMatches: Array<{ term: string; found: boolean }>; extracted: Array<{ selector: string; values: string[] }> };
 }
 
 export interface PageFacts {
@@ -60,6 +68,8 @@ export interface PageFacts {
 }
 
 export interface FetchResult {
+  securityHeaders?: SecurityHeaderFacts;
+  responseHeaders?: Record<string, string>;
   requestedUrl: string;
   finalUrl: string;
   redirectChain: string[];
@@ -78,7 +88,19 @@ export interface CrawlPageResult extends FetchResult {
   facts: PageFacts | undefined;
 }
 
-export interface CrawlConfig {
+export interface CrawlOptions {
+  urls?: string[];
+  priorityPaths?: string[];
+  includePaths?: string[];
+  excludePaths?: string[];
+  userAgent?: string;
+  requestDelayMs?: number;
+  additionalRobots?: string;
+  sourceTerms?: string[];
+  cssSelectors?: string[];
+}
+
+export interface CrawlConfig extends CrawlOptions {
   startUrl: string;
   maxPages: number;
   maxDepth: number;
@@ -101,4 +123,5 @@ export interface CrawlResult {
   pages: CrawlPageResult[];
   sitemapUrls: string[];
   robotsTxtFound: boolean;
+  robotsFingerprint?: string;
 }

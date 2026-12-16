@@ -1,3 +1,4 @@
+import { sitemapExport } from "./sitemap-export";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../common/prisma/prisma.service";
 import { ProjectsService } from "../projects/projects.service";
@@ -98,6 +99,20 @@ export class ReportsService {
         : null,
       issues,
     };
+  }
+
+  async sitemap(organizationId: string, projectId: string, crawlId: string) {
+    await this.projectsService.getOrThrow(organizationId, projectId);
+    const crawl = await this.prisma.crawl.findFirst({
+      where: { id: crawlId, status: "COMPLETED", site: { projectId } },
+      select: { site: { select: { rootUrl: true } } },
+    });
+    if (!crawl) throw new NotFoundException("Completed crawl not found.");
+    const pages = await this.prisma.crawlPage.findMany({
+      where: { crawlId, statusCode: 200, isIndexable: true, contentType: { startsWith: "text/html", mode: "insensitive" } },
+      select: { finalUrl: true, canonicalUrl: true },
+    });
+    return sitemapExport(crawl.site.rootUrl, pages);
   }
 
   private async findSite(projectId: string, siteId?: string) {

@@ -3,7 +3,7 @@ import {
   selectSamplePages,
   type MetricsCollector,
 } from "@searchanvil/performance";
-import type { PrismaClient } from "@searchanvil/database";
+import { Prisma, type PrismaClient } from "@searchanvil/database";
 import { logger } from "../logger";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -78,6 +78,7 @@ export async function processPerformanceJob(
         loadTimeMs: "loadTimeMs" in result ? result.loadTimeMs : undefined,
         lcpMs: "lcpMs" in result ? result.lcpMs : undefined,
         cls: "cls" in result ? result.cls : undefined,
+        rendered: "rendered" in result && result.rendered ? { ...result.rendered } : Prisma.DbNull,
         errorMessage: result.errorMessage,
         analyzedAt: new Date(),
       },

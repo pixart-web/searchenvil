@@ -210,6 +210,26 @@ export default function CrawlComparisonPage({
           </div>
         </CardContent>
       </Card>
+      {comparison.pages.changed && (
+        <Card>
+          <CardHeader><CardTitle>Observed page changes</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-steel-400">Showing {comparison.pages.changed.length} of {comparison.pages.changedPageCount} changed pages present in both crawls.</p>
+            {comparison.pages.changed.map(({ url, changes }) => (
+              <details key={url} className="rounded border border-forge-800 p-3">
+                <summary className="cursor-pointer break-all text-sm">{url} · {changes.length} changes</summary>
+                <ul className="mt-2 space-y-2 text-sm">{changes.map(({ field, before, after }) => (
+                  <li key={field} className="break-words"><span className="font-medium">{field}</span>
+                    {before === undefined && after === undefined
+                      ? " · Change observed"
+                      : <div className="text-steel-400">Previous {String(before ?? "—")} · Current {String(after ?? "—")}</div>}
+                  </li>
+                ))}</ul>
+              </details>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -79,19 +79,37 @@ export function createPlaywrightCollector(executablePath: string): MetricsCollec
       // Give LCP/CLS observers a brief window after load to settle.
       await page.waitForTimeout(500);
 
-      const result = await page.evaluate(() => {
+      const sampleDocument = navigation?.status() === 200 &&
+        /^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(navigation.headers()["content-type"] ?? "") &&
+        navigation.url() === page.url();
+      const result = await page.evaluate((sampleDocument) => {
         const nav = performance.getEntriesByType("navigation")[0] as
           PerformanceNavigationTiming | undefined;
         const custom = (window as unknown as { __searchanvilMetrics: { lcp: number; cls: number } })
           .__searchanvilMetrics;
+        // Persist bounded fields only. Page source and browser storage stay out of the database.
+        const text = (input: string | null | undefined, limit: number) =>
+          input?.replace(/\s+/g, " ").trim().slice(0, limit) || null;
+        const meta = (name: string) => text(document.querySelector(`head meta[name="${name}" i]`)?.getAttribute("content"), 1024);
+        const canonical = document.querySelector<HTMLLinkElement>('head link[rel="canonical" i][href]')?.href;
         return {
+          ...(sampleDocument && /^https?:\/\//i.test(location.href) ? {
+            rendered: {
+              url: location.href.slice(0, 2048),
+              title: text(document.title, 1024),
+              description: meta("description"),
+              canonical: canonical && /^https?:\/\//i.test(canonical) ? canonical.slice(0, 2048) : null,
+              robots: meta("robots"),
+              h1: text(document.querySelector("h1")?.textContent, 1024),
+            },
+          } : {}),
           ttfbMs: nav ? Math.round(nav.responseStart) : undefined,
           domContentLoadedMs: nav ? Math.round(nav.domContentLoadedEventEnd) : undefined,
           loadTimeMs: nav ? Math.round(nav.loadEventEnd) : undefined,
           lcpMs: custom?.lcp ? Math.round(custom.lcp) : undefined,
           cls: custom?.cls,
         };
-      });
+      }, sampleDocument);
 
       return { status: "COMPLETED", ...result };
     } catch (error) {

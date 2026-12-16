@@ -79,14 +79,24 @@ export function isAllowedByRobots(robots: RobotsTxt, pathWithQuery: string): boo
 }
 
 function matchesRobotsPath(pathWithQuery: string, pattern: string): boolean {
-  if (pattern === "") return false;
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*")
-    // Restore robots.txt's "$" end-of-URL anchor after the generic escape above turned it into "\$".
-    .replace(/\\\$$/, "$$");
-  const regex = new RegExp(`^${escaped}`);
-  return regex.test(pathWithQuery);
+  if (!pattern) return false;
+  const anchored = pattern.endsWith("$");
+  const parts = (anchored ? pattern.slice(0, -1) : pattern).split("*");
+  const first = parts.shift() ?? "";
+  if (!parts.length) return anchored ? pathWithQuery === first : pathWithQuery.startsWith(first);
+  if (!pathWithQuery.startsWith(first)) return false;
+  const suffix = anchored ? (parts.pop() ?? "") : "";
+  if (!pathWithQuery.endsWith(suffix)) return false;
+  const limit = pathWithQuery.length - suffix.length;
+  let offset = first.length;
+  for (const part of parts) {
+    if (!part) continue;
+    const match = pathWithQuery.indexOf(part, offset);
+    if (match < 0) return false;
+    offset = match + part.length;
+    if (offset > limit) return false;
+  }
+  return offset <= limit;
 }
 
 export { EMPTY_ROBOTS };

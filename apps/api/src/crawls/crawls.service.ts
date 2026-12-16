@@ -1,7 +1,10 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { comparePageChanges, pageChangeSelection } from "./page-changes";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Queue } from "bullmq";
 import type { CrawlJobData } from "@searchanvil/queue";
-import { DEFAULT_CRAWL_CONFIG } from "@searchanvil/crawler";
+import { DEFAULT_CRAWL_CONFIG, validExtractionSelector } from "@searchanvil/crawler";
+import { normalizeUrl } from "@searchanvil/shared";
+import type { StartCrawlDto } from "./dto/start-crawl.dto";
 import { PrismaService } from "../common/prisma/prisma.service";
 import { SitesService } from "../sites/sites.service";
 import { CRAWL_QUEUE } from "../common/queue/queue.module";
@@ -21,18 +24,52 @@ export class CrawlsService {
     organizationId: string,
     projectId: string,
     siteId: string,
-    options: { maxPages?: number; maxDepth?: number },
+    options: StartCrawlDto,
   ) {
-    await this.sitesService.getOrThrow(organizationId, projectId, siteId);
+    const site = await this.sitesService.getOrThrow(organizationId, projectId, siteId);
+    const { maxPages = DEFAULT_CRAWL_CONFIG.maxPages, maxDepth = DEFAULT_CRAWL_CONFIG.maxDepth,
+      urls, scheduledAt, ...settings } = options;
+    const origin = new URL(site.rootUrl).origin;
+    let normalizedUrls: string[] | undefined;
+    if (urls) {
+      normalizedUrls = [...new Set(urls.map((value) => {
+        try {
+          const url = new URL(value, site.rootUrl);
+          if ((!value.startsWith("/") && !/^https?:\/\//i.test(value)) ||
+              url.origin !== origin || url.username || url.password) throw new Error();
+          return normalizeUrl(url.href);
+        } catch { throw new BadRequestException("Each URL must be an absolute same-origin URL or a root-relative path."); }
+      }))];
+      if (normalizedUrls.length > (maxPages ?? DEFAULT_CRAWL_CONFIG.maxPages)) {
+        throw new BadRequestException("The number of list URLs exceeds the maximum pages.");
+      }
+    }
+    if (settings.cssSelectors?.some((selector) => !validExtractionSelector(selector))) {
+      throw new BadRequestException("Use simple CSS selectors with tag, ID, class or child combinators.");
+    }
+    const delay = scheduledAt ? Date.parse(scheduledAt) - Date.now() : 0;
+    if (scheduledAt && (!Number.isFinite(delay) || delay <= 0 || delay > 30 * 24 * 60 * 60 * 1000)) {
+      throw new BadRequestException("Schedule the crawl within the next 30 days.");
+    }
 
-    const maxPages = options.maxPages ?? DEFAULT_CRAWL_CONFIG.maxPages;
-    const maxDepth = options.maxDepth ?? DEFAULT_CRAWL_CONFIG.maxDepth;
-
+    const config = Object.fromEntries(Object.entries({ ...settings, scheduledAt, urls: normalizedUrls })
+      .filter(([, value]) => value != null));
     const crawl = await this.prisma.crawl.create({
-      data: { siteId, status: "PENDING", config: {}, maxPages, maxDepth },
+      data: { siteId, status: "PENDING", config, maxPages: maxPages ?? DEFAULT_CRAWL_CONFIG.maxPages,
+        maxDepth: maxDepth ?? DEFAULT_CRAWL_CONFIG.maxDepth },
     });
 
-    await this.crawlQueue.add("crawl", { crawlId: crawl.id }, { jobId: crawl.id });
+    try {
+      await this.crawlQueue.add("crawl", { crawlId: crawl.id }, {
+        jobId: crawl.id, ...(scheduledAt ? { delay: Math.max(0, Date.parse(scheduledAt) - Date.now()) } : {}),
+      });
+    } catch (error) {
+      await this.prisma.crawl.updateMany({
+        where: { id: crawl.id, status: "PENDING" },
+        data: { status: "FAILED", finishedAt: new Date(), errorMessage: "Could not queue the crawl." },
+      });
+      throw error;
+    }
 
     return crawl;
   }
@@ -83,6 +120,31 @@ export class CrawlsService {
     ]);
 
     return { items, total, page, pageSize };
+  }
+
+  async architecture(organizationId: string, projectId: string, siteId: string, crawlId: string) {
+    await this.getOrThrow(organizationId, projectId, siteId, crawlId);
+    const [nodes, totalPages] = await Promise.all([
+      this.prisma.crawlPage.findMany({
+        where: { crawlId },
+        orderBy: [{ depth: "asc" }, { normalizedUrl: "asc" }],
+        take: 80,
+        select: { id: true, finalUrl: true, depth: true, statusCode: true },
+      }),
+      this.prisma.crawlPage.count({ where: { crawlId } }),
+    ]);
+    const ids = nodes.map(({ id }) => id);
+    const paths = { crawlId, isInternal: true, sourcePageId: { in: ids }, targetPageId: { in: ids } };
+    const [edges, totalEdges] = await Promise.all([
+      this.prisma.crawlLink.findMany({
+        where: paths, take: 400,
+        orderBy: [{ sourcePageId: "asc" }, { targetPageId: "asc" }],
+        distinct: ["sourcePageId", "targetPageId"],
+        select: { sourcePageId: true, targetPageId: true },
+      }),
+      this.prisma.crawlLink.count({ where: { crawlId, isInternal: true, targetPageId: { not: null } } }),
+    ]);
+    return { nodes, edges, totalPages, totalEdges };
   }
 
   async getPage(
@@ -231,11 +293,11 @@ export class CrawlsService {
     const [currentPages, baselinePages] = await Promise.all([
       this.prisma.crawlPage.findMany({
         where: { crawlId: current.id },
-        select: { id: true, normalizedUrl: true },
+        select: { id: true, normalizedUrl: true, ...pageChangeSelection },
       }),
       this.prisma.crawlPage.findMany({
         where: { crawlId: baseline.id },
-        select: { id: true, normalizedUrl: true },
+        select: { id: true, normalizedUrl: true, ...pageChangeSelection },
       }),
     ]);
 
@@ -276,6 +338,14 @@ export class CrawlsService {
       (a, b) => b.currentIssueCount - b.baselineIssueCount - (a.currentIssueCount - a.baselineIssueCount),
     );
 
+    const previousPagesByUrl = new Map(baselinePages.map((page) => [page.normalizedUrl, page]));
+    const changed = currentPages.flatMap((page) => {
+      const previous = previousPagesByUrl.get(page.normalizedUrl);
+      if (!previous) return [];
+      const changes = comparePageChanges(previous, page);
+      return changes.length ? [{ url: page.normalizedUrl, changes }] : [];
+    }).sort((a, b) => a.url.localeCompare(b.url));
+
     const matchedUrlCount = [...currentUrlToId.keys()].filter((url) => baselineUrlToId.has(url)).length;
 
     return {
@@ -296,6 +366,8 @@ export class CrawlsService {
       issues: { new: newIssues, resolved: resolvedIssues, persisting: persistingIssues },
       pages: {
         matchedUrlCount,
+        changedPageCount: changed.length,
+        changed: changed.slice(0, 100),
         newPageCount: currentPages.length - matchedUrlCount,
         removedPageCount: baselinePages.length - matchedUrlCount,
         improved: improvedPages,

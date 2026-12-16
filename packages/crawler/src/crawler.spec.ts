@@ -140,4 +140,34 @@ describe("runCrawl (deterministic fixture site)", () => {
     expect(urls).not.toContain(`${fixture.url}/depth2`);
     expect(urls).not.toContain(`${fixture.url}/depth3`);
   });
+
+  it("uses only list seeds, applies path and robots restrictions to redirect hops, and captures custom facts", async () => {
+    Object.assign(fixture.routes, {
+      "/robots.txt": {body:"User-agent: *\nDisallow: /public/robots"},
+      "/public/ok": {body:'<main><p class="extract">Useful text</p><a href="/public/extra">Unlisted</a></main>'},
+      "/public/redirect": {status:302, headers:{location:"/public/excluded"}},
+      "/public/excluded": {body:"Do not fetch"},
+      "/public/custom": {body:"Do not fetch"},
+      "/public/robots": {body:"Do not fetch"},
+      "/public/extra": {body:"Do not fetch"},
+      "/outside": {body:"Do not fetch"},
+    });
+    const started = Date.now();
+    const result = await runCrawl({
+      ...DEFAULT_CRAWL_CONFIG, startUrl:fixture.url,
+      urls:["ok","redirect","custom","robots","extra/../ok"].map((suffix) => fixture.url + "/public/" + suffix).concat(fixture.url+"/outside"),
+      includePaths:["/public/"], excludePaths:["/public/excluded"],
+      additionalRobots:"User-agent: *\nDisallow: /public/custom",
+      requestDelayMs:25, sourceTerms:["Useful","absent"], cssSelectors:["main > .extract"],
+    }, {dispatcher:testAgent});
+    expect(result.pages.map((item) => new URL(item.normalizedUrl).pathname).sort()).toEqual(["/public/ok","/public/redirect"]);
+    expect(result.sitemapUrls).toEqual([]);
+    expect(result.pages.find((item) => item.finalUrl.endsWith("/ok"))?.facts?.diagnostics?.custom).toEqual({
+      sourceMatches:[{term:"Useful",found:true},{term:"absent",found:false}],
+      extracted:[{selector:"main > .extract",values:["Useful text"]}],
+    });
+    expect(result.pages.find((item) => item.normalizedUrl.endsWith("/redirect"))?.fetchError).toContain("configured crawl scope");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(45);
+  });
+
 });

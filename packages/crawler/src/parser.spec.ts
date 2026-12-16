@@ -113,6 +113,29 @@ describe("extractPageFacts", () => {
 });
 
 describe("HTML diagnostics", () => {
+  it("produces similar bounded signatures for small wording changes", () => {
+    const words = Array.from({ length: 110 }, (_, index) => "word" + index);
+    const signature = (input: string[]) => extractPageFacts(`<main>${input.join(" ")}</main>`, BASE_URL).diagnostics?.nearContentV1 ?? [];
+    const baseline = signature(words);
+    const similar = signature(words.map((word, index) => index === 60 ? "different" : word));
+    const unrelated = signature(words.map((word) => "unrelated" + word));
+    expect(baseline).toHaveLength(32);
+    expect(baseline.filter((value, index) => value === similar[index]).length).toBeGreaterThanOrEqual(28);
+    expect(baseline.filter((value, index) => value === unrelated[index]).length).toBeLessThan(28);
+    expect(signature(["not", "enough", "text"])).toEqual([]);
+  });
+
+  it("captures passive accessibility, viewport and AMP evidence", () => {
+    const facts = extractPageFacts(`<html amp lang="pt"><head>
+      <meta name="viewport" content="width=device-width, maximum-scale=1.5">
+      <link rel="amphtml" href="mailto:test@example.com">
+      <link rel="amphtml" href="/alternate">
+      <script async src="https://cdn.ampproject.org/v0.js"></script>
+    </head><body><iframe></iframe><iframe title="Map"></iframe><iframe hidden></iframe></body></html>`, BASE_URL);
+    expect(facts.diagnostics?.markup).toEqual({documentLanguageDeclared:true,untitledFrames:1,
+      zoomRestricted:true,amp:true,ampRuntimePresent:true,ampAlternates:[null,new URL("/alternate",BASE_URL).href]});
+  });
+
   it("hashes equivalent main text without navigation or scripts and limits collected alternates", () => {
     const text = "sample text for the main content of this page ".repeat(5);
     const first = extractPageFacts(`<head><meta name="viewport" content="initial-scale=1, width=device-width"><link rel="alternate" hreflang="PT-PT" href="/pt"></head><nav>One</nav><main>${text}<script>one</script></main>`, BASE_URL);

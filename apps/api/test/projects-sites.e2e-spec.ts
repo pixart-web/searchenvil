@@ -1,3 +1,4 @@
+import { prisma } from "@searchanvil/database";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
@@ -208,4 +209,59 @@ describe("Projects & Sites (e2e)", () => {
       .set("Cookie", alice.cookieHeader);
     expect(getAfterDelete.status).toBe(404);
   });
+
+  it("persists SEO task status and isolates task access by project and organization", async () => {
+    const server = app.getHttpServer();
+    const createProject = (name: string) => request(server)
+      .post(`/api/v1/organizations/${alice.organizationId}/projects`)
+      .set("Cookie",alice.cookieHeader).set("x-csrf-token",alice.csrfToken).send({name});
+    const first = await createProject("SEO plan");
+    const second = await createProject("Other project");
+    const base = `/api/v1/organizations/${alice.organizationId}/projects`;
+    const tasks = `${base}/${first.body.id}/seo-tasks`;
+    const add = await request(server).post(tasks).set("Cookie",alice.cookieHeader)
+      .set("x-csrf-token",alice.csrfToken).send({title:"  Review canonicals  ",dueDate:"2026-12-20"});
+    expect(add.status).toBe(201);
+    expect(add.body).toMatchObject({title:"Review canonicals",status:"TODO",dueDate:"2026-12-20T00:00:00.000Z"});
+    const patch = (endpoint: string, status: string) => request(server).patch(endpoint)
+      .set("Cookie",alice.cookieHeader).set("x-csrf-token",alice.csrfToken).send({status});
+    expect((await patch(`${base}/${second.body.id}/seo-tasks/${add.body.id}`,"DONE")).status).toBe(404);
+    expect((await request(server).get(tasks).set("Cookie",bob.cookieHeader)).status).toBe(403);
+    expect((await patch(`${tasks}/${add.body.id}`,"DONE")).status).toBe(204);
+    const list = await request(server).get(tasks).set("Cookie",alice.cookieHeader);
+    expect(list.body).toMatchObject([{id:add.body.id,status:"DONE"}]);
+    expect((await patch(`${tasks}/${add.body.id}`,"ARCHIVED")).status).toBe(204);
+    expect((await request(server).get(tasks).set("Cookie",alice.cookieHeader)).body).toEqual([]);
+  });
+
+
+  it("saves a scoped monitoring schedule and returns recent HTTP evidence only to members", async () => {
+    const server = app.getHttpServer();
+    const cookie = (req: ReturnType<ReturnType<typeof request>["get"]>) => req.set("Cookie",alice.cookieHeader);
+    const project = await cookie(request(server).post(`/api/v1/organizations/${alice.organizationId}/projects`))
+      .set("x-csrf-token",alice.csrfToken).send({name:"Monitoring project"});
+    const root = `/api/v1/organizations/${alice.organizationId}/projects/${project.body.id}/sites`;
+    const site = await cookie(request(server).post(root)).set("x-csrf-token",alice.csrfToken)
+      .send({displayName:"Monitored site",rootUrl:"https://monitor.example.com"});
+    const path = `${root}/${site.body.id}/monitoring`;
+    const result = await cookie(request(server).put(path)).set("x-csrf-token",alice.csrfToken).send({
+      enabled:true, intervalMinutes:120,maxPages:50,adaptive:true,priorityPaths:["/shop"],cssSelectors:[".price"],sourceTerms:["offer"],
+    });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({enabled:true, intervalMinutes:120, priorityPaths:["/shop"],cssSelectors:[".price"]});
+    expect(result.body.nextRunAt).toBeTruthy();
+    expect((await request(server).get(path).set("Cookie",bob.cookieHeader)).status).toBe(403);
+    const url = "https://monitor.example.com/shop";
+    const crawl = await prisma.crawl.create({data:{siteId:site.body.id,status:"COMPLETED",config:{},robotsFingerprint:"test",finishedAt:new Date()}});
+    await prisma.crawlPage.create({data:{
+      crawlId:crawl.id,requestedUrl:url,normalizedUrl:url,finalUrl:url,statusCode:200,
+      htmlDiagnostics:{responseHeaders:{"cache-control":"max-age=300"},custom:{extracted:[{selector:".price",values:["€35"]}]}},
+    }});
+    const history = await cookie(request(server).get(path + "/history")).query({url:"/shop"});
+    expect(history.status).toBe(200);
+    expect(history.body).toMatchObject({url,history:[{statusCode:200,robotsFingerprint:"test",headers:{"cache-control":"max-age=300"},
+      custom:{extracted:[{selector:".price",values:["€35"]}]}}]});
+    expect((await cookie(request(server).get(path + "/history")).query({url:"https://other.example/"})).status).toBe(400);
+  });
+
 });

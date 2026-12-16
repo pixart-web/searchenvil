@@ -65,6 +65,16 @@ export class CrawlsController {
     });
   }
 
+  @Get(":crawlId/architecture")
+  architecture(
+    @Param("organizationId") organizationId: string,
+    @Param("projectId") projectId: string,
+    @Param("siteId") siteId: string,
+    @Param("crawlId") crawlId: string,
+  ) {
+    return this.crawlsService.architecture(organizationId, projectId, siteId, crawlId);
+  }
+
   @Get(":crawlId/score")
   getScore(
     @Param("organizationId") organizationId: string,

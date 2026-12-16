@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, session } = require("electron");
 const path = require("node:path");
+const { createResearchStore } = require("./research-store.cjs");
 const { createLocalAI } = require("./local-ai.cjs");
 const { launchSupervisor } = require("./supervisor-client.cjs");
 
@@ -185,6 +186,15 @@ if (!app.requestSingleInstanceLock()) {
       ipcMain.handle("searchanvil:ai-generate", (event, input) => {
         requireAppFrame(event);
         return localAI.generate(input);
+      });
+      const research = createResearchStore(app.getPath("userData"));
+      ipcMain.handle("searchanvil:research-read", (event, projectId, siteId) => {
+        requireAppFrame(event);
+        return research.read(projectId, siteId);
+      });
+      ipcMain.handle("searchanvil:research-write", (event, projectId, siteId, dataset) => {
+        requireAppFrame(event);
+        return research.write(projectId, siteId, dataset);
       });
       app.on("activate", () => openWindow(profile));
       starting = launchSupervisor(

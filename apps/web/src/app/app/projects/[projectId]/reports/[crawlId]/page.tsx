@@ -80,12 +80,20 @@ export default function ReportDetailPage({
           </p>
           <p className="text-xs text-steel-500">{formatRelativeTime(report.crawl.finishedAt)}</p>
         </div>
+        <div className="flex flex-wrap gap-2 print:hidden">
+        <a
+          href={apiUrl(`/organizations/${orgId}/projects/${projectId}/reports/${crawlId}/sitemap.xml`)}
+          className="rounded border border-forge-700 px-3 py-1.5 text-xs font-medium text-steel-300 hover:border-steel-500"
+        >
+          Download XML sitemap
+        </a>
         <a
           href={apiUrl(`/organizations/${orgId}/projects/${projectId}/reports/${crawlId}/export.csv`)}
           className="shrink-0 rounded border border-forge-700 px-3 py-1.5 text-xs font-medium text-steel-300 hover:border-steel-500 hover:text-steel-100 print:hidden"
         >
           Download CSV
         </a>
+        </div>
       </div>
 
       <Card>

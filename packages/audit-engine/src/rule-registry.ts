@@ -1,3 +1,4 @@
+import { observedAmpDestinationRule, siteDiagnosticsRules } from "./rules/site-diagnostics";
 import { htmlDiagnosticsRules } from "./rules/html-diagnostics";
 
 import { technicalRules } from "./rules/technical";
@@ -16,9 +17,11 @@ export const ALL_RULES: AuditRuleDefinition[] = [
   ...structuredDataRules,
   ...performanceRules,
   ...htmlDiagnosticsRules,
+  ...siteDiagnosticsRules,
+  observedAmpDestinationRule,
 ];
 
-export const RULESET_VERSION = "2026.2";
+export const RULESET_VERSION = "2026.4";
 
 const byKey = new Map<string, AuditRuleDefinition>();
 for (const rule of ALL_RULES) {

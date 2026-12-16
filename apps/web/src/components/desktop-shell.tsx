@@ -14,6 +14,8 @@ declare global {
   interface Window {
     searchAnvilDesktop?: {
       status(): Promise<DesktopStatus>;
+      readResearch?(projectId: string, siteId: string): Promise<string | null>;
+      writeResearch?(projectId: string, siteId: string, dataset: string): Promise<void>;
       selectAIModel(): Promise<boolean>;
       generateAuditDraft(input: { purpose: string; locale: string; evidence: string }): Promise<string>;
     };

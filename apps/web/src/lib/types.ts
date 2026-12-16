@@ -1,3 +1,5 @@
+import type { RenderedPageFacts } from "@searchanvil/shared";
+
 export interface CurrentUser {
   id: string;
   email: string;
@@ -67,6 +69,7 @@ export interface RecentCrawlSummary {
   overallScore: number | null;
   errorMessage?: string | null;
   auditStatus?: string | null;
+  config?: { scheduledAt?: string };
 }
 
 export interface LatestCrawlOverview {
@@ -193,10 +196,13 @@ export interface PageAffectingIssue {
 }
 
 export interface CrawlPageDetail extends CrawlPageListItem {
+  crawl?: { siteId: string };
+  performance?: { rendered: RenderedPageFacts | null; analyzedAt: string | null } | null;
   htmlDiagnostics?: {
     mobileViewport: boolean;
     alternates: Array<{ language: string; url: string | null }>;
     alternatesTruncated: boolean;
+    custom?: { sourceMatches: Array<{ term: string; found: boolean }>; extracted: Array<{ selector: string; values: string[] }> };
   } | null;
   requestedUrl: string;
   finalUrl: string;
@@ -305,6 +311,8 @@ export interface CrawlComparison {
   };
   pages: {
     matchedUrlCount: number;
+    changedPageCount?: number;
+    changed?: { url: string; changes: { field: string; before?: string | number | boolean | null; after?: string | number | boolean | null }[] }[];
     newPageCount: number;
     removedPageCount: number;
     improved: ComparisonPageDelta[];

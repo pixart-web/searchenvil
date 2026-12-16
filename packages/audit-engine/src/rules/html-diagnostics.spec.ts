@@ -39,6 +39,36 @@ describe("HTML diagnostics", () => {
     expect(results[0]?.evidence).toEqual({ distinctPages: 2, otherUrls: ["https://example.com/b"] });
   });
 
+  it("reports approximate matches and skips exact matches, legacy records and redirects", () => {
+    const vector = Array.from({length: 32}, (_, index) => index);
+    const facts = { contentFingerprint:"v1:first", nearContentV1: vector };
+    const close = {contentFingerprint:"v1:close", nearContentV1: vector.map((hash, index) => index < 3 ? 100 : hash)};
+    const results = evaluate("near-duplicate-main-content", [
+      page("a", facts), page("b", close), page("legacy"),
+      { ...page("redirect",close), redirectChain:["https://example.com/a"] },
+      page("different", {contentFingerprint:"v1:other",nearContentV1: Array(32).fill(200)}),
+    ]);
+    expect(results.map(({pageId}) => pageId)).toEqual(["a","b"]);
+    expect(results[0]?.evidence).toEqual({similarPages:[{url:"https://example.com/b",estimatedSimilarity:91}]});
+    expect(evaluate("near-duplicate-main-content",[page("a",facts),page("same",facts)])).toEqual([]);
+  });
+
+  it("audits passive page evidence without flagging historical pages or unreachable AMP targets", () => {
+    const markup = {documentLanguageDeclared:false,untitledFrames:2,zoomRestricted:true,
+      amp:true,ampRuntimePresent:false,ampAlternates:[null,"https://example.com/target","https://example.com/unknown"]};
+    const source = page("source", {markup,securityHeaders:{https:true,hsts:false,nosniff:false}});
+    const target = page("target", {markup:{...markup,amp:false}});
+    const legacy = page("legacy", {});
+    expect(evaluate("missing-document-language",[source,legacy])).toHaveLength(1);
+    expect(evaluate("iframe-label-needs-review",[source])[0]?.evidence).toEqual({count:2});
+    expect(evaluate("viewport-restricts-zoom",[source])).toHaveLength(1);
+    expect(evaluate("amp-required-markup",[source])[0]?.evidence).toEqual({missing:["canonical","AMP runtime"]});
+    expect(evaluate("invalid-amp-alternate",[source])[0]?.evidence).toEqual({invalid:1});
+    expect(evaluate("amp-alternate-not-amp",[source,target])[0]?.evidence).toEqual({targets:["https://example.com/target"]});
+    expect(evaluate("https-hsts-not-observed",[source,legacy])).toHaveLength(1);
+    expect(evaluate("nosniff-not-observed",[source,legacy])).toHaveLength(1);
+  });
+
   it("groups invalid declarations and ignores valid script/region and x-default", () => {
     const link = "https://example.com/a";
     const results = evaluate("invalid-hreflang-declaration", [page("a", { alternates: [

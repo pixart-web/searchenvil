@@ -1,3 +1,4 @@
+import { scheduleMonitoring } from "./monitoring/scheduler";
 import {
   createTypedQueue,
   createTypedWorker,
@@ -93,17 +94,29 @@ async function handlePerformanceJob(job: { id?: string; data: PerformanceJobData
 }
 
 async function start(): Promise<void> {
+  const crawlQueue = createTypedQueue(QUEUE_NAMES.CRAWL, REDIS_URL);
   if (desktop) {
     await reconcileDesktopWork(prisma);
-    const queue = createTypedQueue(QUEUE_NAMES.CRAWL, REDIS_URL);
-    try {
-      const queued = await prisma.crawl.findMany({
-        where: { status: "PENDING" },
-        select: { id: true },
-      });
-      for (const { id } of queued) await queue.add("crawl", { crawlId: id }, { jobId: id });
-    } finally {
-      await queue.close();
+    const queued = await prisma.crawl.findMany({
+      where: { status: "PENDING" },
+      select: { id: true, config: true },
+    });
+    for (const { id, config } of queued) {
+      const scheduledAt =
+        config &&
+        typeof config === "object" &&
+        !Array.isArray(config) &&
+        typeof config.scheduledAt === "string"
+          ? Date.parse(config.scheduledAt)
+          : NaN;
+      await crawlQueue.add(
+        "crawl",
+        { crawlId: id },
+        {
+          jobId: id,
+          delay: Number.isFinite(scheduledAt) ? Math.max(0, scheduledAt - Date.now()) : 0,
+        },
+      );
     }
   }
   const crawlWorker = createTypedWorker(QUEUE_NAMES.CRAWL, REDIS_URL, handleCrawlJob, {
@@ -152,12 +165,34 @@ async function start(): Promise<void> {
     performanceConcurrency: PERFORMANCE_CONCURRENCY,
   });
 
+  let monitoringTick: Promise<void> | undefined;
+  const tick = () => {
+    if (monitoringTick) return;
+    monitoringTick = scheduleMonitoring(prisma, async (id) => {
+      await crawlQueue.add("crawl", { crawlId: id }, { jobId: id });
+    })
+      .catch((error: unknown) => {
+        logger.error("monitoring tick failed", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      })
+      .finally(() => {
+        monitoringTick = undefined;
+      });
+  };
+  const monitoringTimer = setInterval(tick, 60_000);
+  monitoringTimer.unref();
+  tick();
+
   async function shutdown(signal: string): Promise<void> {
     logger.info("shutting down", { signal });
+    clearInterval(monitoringTimer);
+    await monitoringTick;
     await Promise.all([
       crawlWorker.close(),
       auditWorker.close(),
       performanceWorker.close(),
+      crawlQueue.close(),
       auditQueue.close(),
       performanceQueue.close(),
     ]);

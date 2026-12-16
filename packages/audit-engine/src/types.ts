@@ -1,3 +1,5 @@
+import type { SecurityHeaderFacts, TechnicalMarkupFacts } from "@searchanvil/shared";
+
 export const ISSUE_CATEGORIES = [
   "TECHNICAL",
   "INDEXABILITY",
@@ -59,9 +61,12 @@ export interface PagePerformanceInput {
 export interface PageInput {
   htmlDiagnostics?: {
     contentFingerprint: string | null;
+    nearContentV1?: number[];
     mobileViewport: boolean;
     alternates: Array<{ language: string; url: string | null }>;
     alternatesTruncated: boolean;
+    markup?: TechnicalMarkupFacts;
+    securityHeaders?: SecurityHeaderFacts;
   };
   id: string;
   url: string;

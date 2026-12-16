@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
 import type { Agent } from "undici";
 import { isValidHttpUrl, normalizeUrl } from "@searchanvil/shared";
 import { ConcurrencyPool } from "./concurrency-pool";
-import { safeFetch } from "./fetcher";
+import { safeFetch, type FetchOptions } from "./fetcher";
 import { extractPageFacts } from "./parser";
 import { EMPTY_ROBOTS, isAllowedByRobots, parseRobotsTxt, type RobotsTxt } from "./robots";
 import { parseSitemapXml } from "./sitemap";
@@ -31,17 +33,21 @@ async function discoverRobots(
   config: CrawlConfig,
   dispatcher: Agent | undefined,
   signal: AbortSignal | undefined,
-): Promise<{ robots: RobotsTxt; found: boolean }> {
+  beforeRequest?: FetchOptions["beforeRequest"],
+): Promise<{ robots: RobotsTxt; found: boolean; fingerprint?: string }> {
   const result = await safeFetch(new URL("/robots.txt", origin).toString(), {
     userAgent: config.userAgent,
     timeoutMs: config.requestTimeoutMs,
     dispatcher,
     signal,
+    beforeRequest,
+    allowUrl: (url) => url.origin === origin,
   });
-  if (result.statusCode !== 200 || !result.body) {
+  if (result.statusCode !== 200 || result.body === undefined) {
     return { robots: EMPTY_ROBOTS, found: false };
   }
-  return { robots: parseRobotsTxt(result.body, config.userAgent), found: true };
+  const fingerprint = createHash("sha256").update(result.body.replace(/\r\n?/g, "\n")).digest("hex");
+  return { robots: parseRobotsTxt(result.body, config.userAgent), found: true, fingerprint };
 }
 
 /**
@@ -67,6 +73,7 @@ async function discoverSitemapUrls(
   config: CrawlConfig,
   dispatcher: Agent | undefined,
   signal: AbortSignal | undefined,
+  beforeRequest?: FetchOptions["beforeRequest"],
 ): Promise<string[]> {
   const initialCandidates =
     robots.sitemaps.length > 0 ? robots.sitemaps : [new URL("/sitemap.xml", origin).toString()];
@@ -97,8 +104,10 @@ async function discoverSitemapUrls(
       timeoutMs: config.requestTimeoutMs,
       dispatcher,
       signal,
+      beforeRequest,
+      allowUrl: (url) => url.origin === origin,
     });
-    if (result.statusCode !== 200 || !result.body) continue;
+    if (result.statusCode !== 200 || result.body === undefined) continue;
 
     // parseSitemapXml is lenient (cheerio in XML mode) — a malformed document simply yields no
     // urls/childSitemaps rather than throwing, so a broken sitemap degrades to "nothing
@@ -141,15 +150,36 @@ export async function runCrawl(
   const startUrl = normalizeUrl(config.startUrl);
   const origin = new URL(startUrl).origin;
 
-  const { robots, found: robotsTxtFound } = await discoverRobots(
-    origin,
-    config,
-    options.dispatcher,
-    options.signal,
+  // Serialize request starts in paced mode, including discovery and redirects.
+  let immediatelyBefore: Promise<void> = Promise.resolve();
+  let lastRequest = 0;
+  const beforeRequest = config.requestDelayMs ? () => {
+    const next = immediatelyBefore.then(async () => {
+      const remaining = lastRequest + config.requestDelayMs! - Date.now();
+      if (remaining > 0) await wait(remaining, undefined, { signal: options.signal });
+      options.signal?.throwIfAborted();
+      lastRequest = Date.now();
+    });
+    immediatelyBefore = next.catch(() => {});
+    return next;
+  } : undefined;
+  const { robots, found: robotsTxtFound, fingerprint: robotsFingerprint } = await discoverRobots(
+    origin, config, options.dispatcher, options.signal, beforeRequest,
   );
-  const sitemapUrls = await discoverSitemapUrls(origin, robots, config, options.dispatcher, options.signal);
+  const sitemapUrls = config.urls ? [] :
+    await discoverSitemapUrls(origin, robots, config, options.dispatcher, options.signal, beforeRequest);
+  const additional = config.additionalRobots ? parseRobotsTxt(config.additionalRobots, config.userAgent) : null;
+  const restricted = Boolean(config.urls || config.includePaths?.length || config.excludePaths?.length || additional);
+  const allowed = (url: URL) => {
+    if (url.origin !== origin || url.username || url.password) return false;
+    const path = url.pathname;
+    return (!config.includePaths?.length || config.includePaths.some((prefix) => path.startsWith(prefix))) &&
+      !config.excludePaths?.some((prefix) => path.startsWith(prefix)) &&
+      (!additional || isAllowedByRobots(additional, path + url.search)) &&
+      (!config.respectRobotsTxt || isAllowedByRobots(robots, path + url.search));
+  };
 
-  const visited = new Set<string>([startUrl]);
+  const visited = new Set<string>();
   const pages: CrawlPageResult[] = [];
   // Reserved synchronously (before any `await`) the moment a worker picks up an item, not once
   // the fetch completes — with concurrency > 1, checking only `pages.length` lets multiple
@@ -168,12 +198,19 @@ export async function runCrawl(
         timeoutMs: config.requestTimeoutMs,
         dispatcher: options.dispatcher,
         signal: options.signal,
+        beforeRequest,
+        allowUrl: restricted ? allowed : undefined,
       });
 
       const facts =
         fetchResult.body && isHtmlContentType(fetchResult.contentType)
-          ? extractPageFacts(fetchResult.body, fetchResult.finalUrl)
+          ? extractPageFacts(fetchResult.body, fetchResult.finalUrl, config)
           : undefined;
+
+      if (facts?.diagnostics && fetchResult.securityHeaders) {
+        facts.diagnostics.securityHeaders = fetchResult.securityHeaders;
+        if (fetchResult.responseHeaders) facts.diagnostics.responseHeaders = fetchResult.responseHeaders;
+      }
 
       const pageResult: CrawlPageResult = {
         ...fetchResult,
@@ -184,20 +221,14 @@ export async function runCrawl(
       pages.push(pageResult);
       options.onPageCrawled?.(pageResult);
 
-      if (!facts || item.depth >= config.maxDepth) return;
+      if (!facts || config.urls || item.depth >= config.maxDepth) return;
 
       for (const link of facts.links) {
         if (dispatched >= config.maxPages) break;
         if (!link.isInternal || !link.resolvedUrl || !isValidHttpUrl(link.resolvedUrl)) continue;
 
         const normalized = normalizeUrl(link.resolvedUrl);
-        if (visited.has(normalized)) continue;
-
-        if (config.respectRobotsTxt) {
-          const target = new URL(normalized);
-          if (!isAllowedByRobots(robots, target.pathname + target.search)) continue;
-        }
-
+        if (visited.has(normalized) || !allowed(new URL(normalized))) continue;
         visited.add(normalized);
         self.enqueue({ url: normalized, depth: item.depth + 1 });
       }
@@ -205,29 +236,16 @@ export async function runCrawl(
     options.signal,
   );
 
-  const isAllowed = (url: string): boolean => {
-    if (!config.respectRobotsTxt) return true;
-    const target = new URL(url);
-    return isAllowedByRobots(robots, target.pathname + target.search);
-  };
-
-  // Sitemap-discovered URLs are seeded as their own crawl candidates, exactly like the start URL
-  // — depth 0, not "depth of whatever link found them" — since a sitemap makes no claim about a
-  // page's position in the site's link graph. This is what lets an orphan page (present in the
-  // sitemap but never internally linked) actually get crawled (SA-RC21 finding #3). Every
-  // existing safety rule still applies: same-origin (already enforced inside
-  // discoverSitemapUrls), URL validity, robots rules, maxPages/maxDepth (enforced by the pool
-  // worker itself), deduplication against `visited`, and the same SSRF-checked safeFetch path
-  // once a URL is actually requested.
+  // List mode seeds only the supplied URLs. Website mode retains the root and sitemap seeds.
   const seedItems: QueueItem[] = [];
-  if (isValidHttpUrl(startUrl) && isAllowed(startUrl)) {
-    seedItems.push({ url: startUrl, depth: 0 });
-  }
-  for (const sitemapPageUrl of sitemapUrls) {
-    if (!isValidHttpUrl(sitemapPageUrl)) continue;
-    const normalized = normalizeUrl(sitemapPageUrl);
-    if (visited.has(normalized)) continue;
-    if (!isAllowed(normalized)) continue;
+  // Place a monitored site's priority pages ahead of the discovered URLs.
+  const priorityUrls = (config.priorityPaths ?? []).flatMap((path) => {
+    try { return [new URL(path, origin).href]; } catch { return []; }
+  });
+  for (const candidate of config.urls ?? [...priorityUrls, startUrl, ...sitemapUrls]) {
+    if (!isValidHttpUrl(candidate)) continue;
+    const normalized = normalizeUrl(candidate);
+    if (visited.has(normalized) || !allowed(new URL(normalized))) continue;
     visited.add(normalized);
     seedItems.push({ url: normalized, depth: 0 });
   }
@@ -236,5 +254,5 @@ export async function runCrawl(
     await pool.run(seedItems);
   }
 
-  return { pages, sitemapUrls, robotsTxtFound };
+  return { pages, sitemapUrls, robotsTxtFound, ...(robotsFingerprint ? { robotsFingerprint } : {}) };
 }

@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { Badge, Spinner, StatusState } from "@searchanvil/ui";
+import { PerformanceInsightsPanel } from "@/components/performance-insights";
 import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
@@ -41,17 +42,21 @@ export default function PerformancePage({
   const { projectId } = use(params);
   const siteId = useProjectSite();
   const [state, setState] = useState<LoadState>("loading");
+  const [base, setBase] = useState("");
   const [data, setData] = useState<ProjectPerformance | undefined>();
 
   useEffect(() => {
     let cancelled = false;
     async function load(): Promise<void> {
       try {
-        const result = await resolveProjectOrg(projectId, (orgId) =>
-          apiFetch<ProjectPerformance>(`/organizations/${orgId}/projects/${projectId}/performance${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""}`),
-        );
+        const result = await resolveProjectOrg(projectId, async (orgId) => {
+          const endpoint = `/organizations/${orgId}/projects/${projectId}/performance`;
+          const data = await apiFetch<ProjectPerformance>(endpoint + (siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""));
+          return { endpoint, data };
+        });
         if (!cancelled) {
-          setData(result);
+          setData(result.data);
+          setBase(result.endpoint);
           setState("ready");
         }
       } catch {
@@ -82,10 +87,15 @@ export default function PerformancePage({
     );
   }
 
+  const insights = siteId && base
+    ? <PerformanceInsightsPanel key={siteId} base={base} siteId={siteId} samples={data.samples} />
+    : null;
+
   if (!data.crawlId) {
     return (
       <div className="space-y-4">
         <h1 className="text-xl font-semibold text-steel-100">Performance</h1>
+        {insights}
         <StatusState kind="empty" title="No completed crawl yet" description="Run a crawl to see performance samples here." />
       </div>
     );
@@ -103,11 +113,15 @@ export default function PerformancePage({
         </p>
       </div>
 
+      {insights}
+
       {data.httpTiming && data.httpTiming.samples > 0 && (
         <section className="space-y-2 border border-forge-800 p-4">
           <h2 className="font-medium">Crawler response times</h2>
           <p className="text-sm text-steel-400">
-            {data.httpTiming.samples} measured responses · Mean {Math.round(data.httpTiming.meanMs ?? 0)} ms · Slowest {data.httpTiming.slowestMs} ms
+            {insights}
+
+      {data.httpTiming.samples} measured responses · Mean {Math.round(data.httpTiming.meanMs ?? 0)} ms · Slowest {data.httpTiming.slowestMs} ms
           </p>
         </section>
       )}

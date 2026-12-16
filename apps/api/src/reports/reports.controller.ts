@@ -29,6 +29,17 @@ export class ReportsController {
     return this.reportsService.get(organizationId, projectId, crawlId);
   }
 
+  @Get(":crawlId/sitemap.xml")
+  @Header("Content-Type", "application/xml; charset=utf-8")
+  @Header("Content-Disposition", 'attachment; filename="searchanvil-sitemap.xml"')
+  sitemap(
+    @Param("organizationId") organizationId: string,
+    @Param("projectId") projectId: string,
+    @Param("crawlId") crawlId: string,
+  ) {
+    return this.reportsService.sitemap(organizationId, projectId, crawlId);
+  }
+
   @Get(":crawlId/export.csv")
   @Header("Content-Type", "text/csv")
   @Header("Content-Disposition", 'attachment; filename="searchanvil-report.csv"')

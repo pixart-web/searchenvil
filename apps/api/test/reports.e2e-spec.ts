@@ -223,4 +223,20 @@ describe("Reports (e2e)", () => {
       .set("Cookie", alice.cookieHeader);
     expect(res.status).toBe(404);
   });
+
+  it("downloads a valid sitemap from the scoped crawl", async () => {
+    const url = "https://reports-test.example.com/about?a=1&b=2";
+    await prisma.crawlPage.create({ data: {
+      crawlId, requestedUrl:url, normalizedUrl:url, finalUrl:url, statusCode:200,
+      contentType:"text/html; charset=utf-8", isIndexable:true,
+    } });
+    const endpoint = `/api/v1/organizations/${alice.organizationId}/projects/${projectId}/reports/${crawlId}/sitemap.xml`;
+    const result = await request(app.getHttpServer()).get(endpoint).set("Cookie",alice.cookieHeader);
+    expect(result.status).toBe(200);
+    expect(result.headers["content-type"]).toMatch(/^application\/xml/);
+    expect(result.text).toContain("<loc>https://reports-test.example.com/about?a=1&amp;b=2</loc>");
+    expect(result.text.match(/<loc>/g)).toHaveLength(1);
+    expect((await request(app.getHttpServer()).get(endpoint).set("Cookie",bob.cookieHeader)).status).toBe(403);
+  });
+
 });

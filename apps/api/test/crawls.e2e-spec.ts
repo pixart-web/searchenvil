@@ -84,6 +84,41 @@ describe("Crawls (e2e)", () => {
     expect(res.body.maxDepth).toBe(5);
   });
 
+  it("persists a scheduled list crawl with valid advanced settings and rejects cross-origin seeds", async () => {
+    const server = app.getHttpServer();
+    const start = () => request(server).post(crawlsBase(alice, aliceSite))
+      .set("Cookie", alice.cookieHeader).set("x-csrf-token", alice.csrfToken);
+    const scheduledAt = new Date(Date.now() + 60_000).toISOString();
+    const result = await start().send({ urls: ["/docs", "/docs#section"], maxPages: 1,
+      includePaths: ["/docs"], cssSelectors: ["main > p"], sourceTerms: ["tracking"],
+      requestDelayMs: 200, userAgent: "SearchAnvilQA/1", scheduledAt });
+    expect(result.status).toBe(201);
+    expect(result.body.config).toMatchObject({ scheduledAt, requestDelayMs: 200, cssSelectors: ["main > p"] });
+    expect(result.body.config.urls).toHaveLength(1);
+    expect((await start().send({urls:["https://different.example/"]})).status).toBe(400);
+    expect((await start().send({cssSelectors:["div:has(*)"]})).status).toBe(400);
+    expect((await start().send({userAgent:"QA\r\nInjected: test"})).status).toBe(400);
+  });
+
+  it("shows a graph scoped to the requested crawl and blocks foreign organizations", async () => {
+    const server = app.getHttpServer();
+    const crawl = await prisma.crawl.create({ data:{ siteId:aliceSite.siteId, status:"COMPLETED", config:{} } });
+    const createNode = (path: string, depth: number) => {
+      const url = "https://example.com/" + path;
+      return prisma.crawlPage.create({data:{crawlId:crawl.id, requestedUrl:url, normalizedUrl:url, finalUrl:url, depth,statusCode:200}});
+    };
+    const source = await createNode("",0);
+    const target = await createNode("about",1);
+    const edge = {crawlId:crawl.id,sourcePageId:source.id,targetPageId:target.id,targetUrl:target.finalUrl,isInternal:true};
+    await prisma.crawlLink.createMany({data:[edge,edge]});
+    const endpoint = `${crawlsBase(alice,aliceSite)}/${crawl.id}/architecture`;
+    const res = await request(server).get(endpoint).set("Cookie",alice.cookieHeader);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({totalPages:2,totalEdges:2,edges:[{sourcePageId:source.id,targetPageId:target.id}]});
+    expect(res.body.nodes.map(({depth}: {depth:number}) => depth)).toEqual([0,1]);
+    expect((await request(server).get(endpoint).set("Cookie",bob.cookieHeader)).status).toBe(403);
+  });
+
   it("honors maxPages/maxDepth overrides and rejects out-of-range values", async () => {
     const server = app.getHttpServer();
     const ok = await request(server)

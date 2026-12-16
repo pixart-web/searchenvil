@@ -32,13 +32,13 @@ result at all, never an empty issue.
 worker's `apps/worker/src/audit/map-crawl-to-site-input.ts` is the one place that bridges
 "persisted `CrawlPage` rows" and "what a rule needs to see."
 
-## Rule inventory (36 rules)
+## Rule inventory (45 rules)
 
 | Category | Rules |
 |---|---|
-| TECHNICAL (10) | `http-5xx-error`, `http-4xx-error`, `redirect-chain-too-long`, `missing-h1`, `multiple-h1`, `non-https-page`, `mixed-content`, `sitemap-not-found`, `sitemap-url-error`, `missing-responsive-viewport` |
+| TECHNICAL (18) | `http-5xx-error`, `http-4xx-error`, `redirect-chain-too-long`, `missing-h1`, `multiple-h1`, `non-https-page`, `mixed-content`, `sitemap-not-found`, `sitemap-url-error`, `missing-responsive-viewport`, `missing-document-language`, `iframe-label-needs-review`, `viewport-restricts-zoom`, `amp-required-markup`, `invalid-amp-alternate`, `amp-alternate-not-amp`, `https-hsts-not-observed`, `nosniff-not-observed` |
 | INDEXABILITY (8) | `page-noindexed`, `conflicting-indexability-signals`, `missing-canonical`, `invalid-canonical-url`, `canonical-points-to-non-200`, `sitemap-contains-non-indexable-url`, `invalid-hreflang-declaration`, `missing-hreflang-return-link` |
-| CONTENT (10) | `missing-title`, `duplicate-title`, `title-suspicious-length`, `missing-meta-description`, `duplicate-meta-description`, `meta-description-suspicious-length`, `low-word-count`, `duplicate-h1`, `missing-alt-text`, `duplicate-main-content` |
+| CONTENT (11) | `missing-title`, `duplicate-title`, `title-suspicious-length`, `missing-meta-description`, `duplicate-meta-description`, `meta-description-suspicious-length`, `low-word-count`, `duplicate-h1`, `missing-alt-text`, `duplicate-main-content`, `near-duplicate-main-content` |
 | INTERNAL_LINKING (3) | `broken-internal-link`, `internal-link-to-redirect`, `orphan-page` |
 | STRUCTURED_DATA (1) | `invalid-structured-data` |
 | PERFORMANCE (4) | `poor-lcp`, `high-cls`, `slow-ttfb`, `performance-analysis-failed` |
@@ -70,7 +70,7 @@ couldn't tell you," which is itself useful information distinct from silence. Se
 
 ## What's deliberately not covered yet
 
-- **Near-duplicate and semantic similarity**. Exact matching uses a versioned fingerprint of normalized main HTML text, with a fallback to body text after excluding common structural chrome. It requires at least 30 words and examines distinct indexable URLs of the same crawl. The body text is not retained for this check.
+- **Semantic similarity**. Exact and approximate checks use fingerprints of normalized main HTML text. The approximate check compares 32 MinHash positions from three-word shingles sampled across the first 1,024 words. It requires at least 50 words and 30 distinct shingles and checks up to 1,000 successful indexable pages. It reports review signals at 28 or more matching positions, excluding exact duplicates. The checks store fingerprints and require a new crawl to collect new signatures.
 - **Complete international SEO coverage**. The first hreflang checks cover HTML head declarations, invalid tags or destinations and missing reciprocal declarations among pages inspected in the same crawl. External or unavailable targets and targets with a truncated declaration list do not produce missing-return findings.
 - **`blocked-by-robots` as its own rule** — the crawler already refuses to fetch robots-disallowed
   pages (Phase 05), so there's no page row to attach a finding to without extra bookkeeping the

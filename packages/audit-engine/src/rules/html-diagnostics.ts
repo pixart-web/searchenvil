@@ -52,6 +52,49 @@ const duplicateContent: AuditRuleDefinition = {
   },
 };
 
+const nearDuplicateContent: AuditRuleDefinition = {
+  key: "near-duplicate-main-content",
+  version: 1,
+  name: "Very similar main text",
+  category: "CONTENT",
+  defaultSeverity: "LOW",
+  defaultEffort: "MEDIUM",
+  weight: 3,
+  confidence: 0.65,
+  description: "Indexable pages share most of their sampled main-text wording.",
+  whyItMatters: "Small wording differences can mask pages that serve the same purpose.",
+  recommendation: "Review the pages together and differentiate or consolidate them where appropriate.",
+  evaluate: (site) => {
+    const candidates = successfulHtml(site).flatMap((page) => {
+      const facts = page.htmlDiagnostics;
+      return page.isIndexable && !page.redirectChain.length && facts?.nearContentV1?.length === 32
+        ? [{ page, signature: facts.nearContentV1, exact: facts.contentFingerprint }]
+        : [];
+    }).sort((a, b) => a.page.url.localeCompare(b.page.url)).slice(0, 1000);
+    const matches = new Map<string, { url: string; estimatedSimilarity: number }[]>();
+    function record(page: PageInput, url: string, estimatedSimilarity: number) {
+      const evidence = matches.get(page.id) ?? [];
+      if (evidence.length < 10) evidence.push({ url, estimatedSimilarity });
+      matches.set(page.id, evidence);
+    }
+    for (const [index, left] of candidates.entries()) {
+      for (let offset = index + 1; offset < candidates.length; offset += 1) {
+        const right = candidates[offset]!;
+        if (left.page.url === right.page.url || left.exact === right.exact) continue;
+        const equal = left.signature.reduce((sum, hash, slot) => sum + Number(hash === right.signature[slot]), 0);
+        if (equal < 28) continue;
+        const similarity = Math.round(equal * 100 / 32);
+        record(left.page, right.page.url, similarity);
+        record(right.page, left.page.url, similarity);
+      }
+    }
+    return candidates.flatMap(({ page }) => {
+      const similarPages = matches.get(page.id);
+      return similarPages ? [occurrence(page, { similarPages })] : [];
+    });
+  },
+};
+
 const viewport: AuditRuleDefinition = {
   key: "missing-responsive-viewport",
   version: 1,
@@ -128,4 +171,4 @@ const missingReturnLink: AuditRuleDefinition = {
   },
 };
 
-export const htmlDiagnosticsRules = [duplicateContent, viewport, invalidAlternate, missingReturnLink];
+export const htmlDiagnosticsRules = [duplicateContent, nearDuplicateContent, viewport, invalidAlternate, missingReturnLink];
