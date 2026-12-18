@@ -56,9 +56,11 @@ export default function ProjectLayout({
         // Left as the "Project" fallback; the page body shows the real error state.
       });
     void refresh();
+    const polling = process.env.NEXT_PUBLIC_SEARCHANVIL_DESKTOP === "1" ? window.setInterval(refresh, 15000) : undefined;
     window.addEventListener("searchanvil:websites-changed", refresh);
     return () => {
       window.removeEventListener("searchanvil:websites-changed", refresh);
+      window.clearInterval(polling);
       cancelled = true;
     };
   }, [projectId, pathname]);
@@ -66,6 +68,7 @@ export default function ProjectLayout({
   if (process.env.NEXT_PUBLIC_SEARCHANVIL_DESKTOP === "1") {
     return (
       <DesktopShell
+        activity={activeSite?.recentCrawls}
         projectName={projectName}
         websiteSelector={selector}
         items={PROJECT_NAV_ITEMS(projectId)}

@@ -3,6 +3,9 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Input, Spinner, StatusState } from "@searchanvil/ui";
+import { AnvilDataTable, type TableDensity } from "@/components/anvil-data-table";
+import { AnvilDialog } from "@/components/anvil-dialog";
+import { PageDetails } from "@/components/page-details";
 import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
 import { resolveProjectOrg } from "@/lib/resolve-project-org";
@@ -29,6 +32,9 @@ export default function PagesListPage({
   const [result, setResult] = useState<PagedResult<CrawlPageListItem> | undefined>();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [inspect, setInspect] = useState<string>();
+  const [density, setDensity] = useState<TableDensity>("compact");
+  const [descending, setDescending] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,22 +82,44 @@ export default function PagesListPage({
   }
 
   const totalPages = Math.max(1, Math.ceil(result.total / result.pageSize));
+  const desktop = process.env.NEXT_PUBLIC_SEARCHANVIL_DESKTOP === "1";
+  const displayedRows = [...result.items].sort((a, b) => {
+    const order = a.normalizedUrl.localeCompare(b.normalizedUrl);
+    return descending ? -order : order;
+  });
+  const filter = (
+    <Input
+      aria-label="Search pages by URL"
+      placeholder="Search by URL…"
+      value={search}
+      onChange={(event) => {
+        setSearch(event.target.value);
+        setPage(1);
+      }}
+      className="max-w-xs"
+    />
+  );
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-steel-100">Pages</h1>
-
-      <Input
-        aria-label="Search pages by URL"
-        placeholder="Search by URL…"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setPage(1);
-        }}
-        className="max-w-xs"
-      />
-
+    <div className={desktop ? "anvil-page" : "space-y-4"}>
+      <header className={desktop ? "anvil-page-heading" : undefined}>
+        <div>
+          <h1 className="text-xl font-semibold text-steel-100">Pages</h1>
+          {desktop && <p>{result.total.toLocaleString()} URLs in the inventory</p>}
+        </div>
+      </header>
+      <div className={desktop ? "anvil-table-tools" : undefined}>
+        {filter}
+        {desktop && <select aria-label="Row density" className="anvil-control" value={density}
+          onChange={event => setDensity(event.target.value as TableDensity)}>
+          <option value="compact">Compact rows</option>
+          <option value="standard">Standard rows</option>
+          <option value="comfortable">Comfortable rows</option>
+        </select>}
+      </div>
+      {inspect && <AnvilDialog title="Page Inspector" inspector onClose={() => setInspect(undefined)}>
+        <PageDetails projectId={projectId} pageId={inspect} embedded />
+      </AnvilDialog>}
       {result.items.length === 0 ? (
         <StatusState
           kind="empty"
@@ -100,6 +128,23 @@ export default function PagesListPage({
         />
       ) : (
         <>
+          {desktop ? <AnvilDataTable label="URL inventory" density={density} headings={<>
+            <th scope="col" aria-sort={descending ? "descending" : "ascending"}>
+              <button type="button" onClick={() => setDescending(!descending)} title="Sort URLs on this page">
+                URL <span aria-hidden="true">{descending ? "↓" : "↑"}</span>
+              </button>
+            </th>
+            <th scope="col">Title</th><th scope="col">HTTP</th><th scope="col">Indexability</th>
+            <th scope="col">Depth</th><th scope="col">Details</th>
+          </>}>
+            {displayedRows.map(row => <tr key={row.id}>
+              <td><Link className="anvil-url" href={`/app/projects/${projectId}/pages/${row.id}`}>{row.normalizedUrl}</Link></td>
+              <td>{row.title ?? "—"}</td>
+              <td><Badge tone={statusTone(row.statusCode)}>{row.statusCode ?? "—"}</Badge></td>
+              <td>{row.isIndexable ? "Indexable" : "Not indexable"}</td><td>{row.depth}</td>
+              <td><button type="button" className="anvil-control" onClick={() => setInspect(row.id)}>Inspect</button></td>
+            </tr>)}
+          </AnvilDataTable> : (
           <div className="space-y-2">
             {result.items.map((crawlPage) => (
               <Link
@@ -120,6 +165,8 @@ export default function PagesListPage({
               </Link>
             ))}
           </div>
+          )}
+
 
           {totalPages > 1 ? (
             <div className="flex items-center justify-between text-sm text-steel-400">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AuditHistoryTrend } from "@/components/audit-history-trend";
 import { formatCategoryLabel, formatRelativeTime } from "@/lib/format";
 import type { SiteOverview } from "@/lib/types";
 
@@ -54,7 +55,7 @@ export function DesktopOverview({
               : "Awaiting first audit"}
           </span>
         </div>
-        <dl className="operations-metrics">
+        <dl className="operations-metrics anvil-metrics">
           <div data-signal={audit ? healthBand(audit.score.overallScore) : "neutral"}>
             <dt>Search Health</dt>
             <dd>
@@ -72,12 +73,10 @@ export function DesktopOverview({
             <dt>Pages crawled</dt>
             <dd>{audit?.pagesCrawled ?? "—"}</dd>
           </div>
-          {severity.map(([key, label, tone]) => (
-            <div key={key} data-signal={tone}>
-              <dt>{label}</dt>
-              <dd>{audit ? (audit.issuesBySeverity[key] ?? 0) : "—"}</dd>
-            </div>
-          ))}
+          <div data-signal="critical">
+            <dt>Critical or high</dt>
+            <dd>{audit ? (audit.issuesBySeverity.CRITICAL ?? 0) + (audit.issuesBySeverity.HIGH ?? 0) : "—"}</dd>
+          </div>
           <div>
             <dt>Total issues</dt>
             <dd>{audit ? issueCount : "—"}</dd>
@@ -85,6 +84,59 @@ export function DesktopOverview({
         </dl>
       </section>
 
+      <div className="operations-details anvil-overview-split">
+        <section className="operations-panel" aria-labelledby="forge-priorities">
+          <div className="operations-panel-head">
+            <h2 id="forge-priorities">Forge Priorities</h2>
+            <Link href={base + "/issues"}>
+              All issues <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          {audit?.topIssues.length ? (
+            <ul className="operations-list">
+              {audit.topIssues.map((issue) => (
+                <li key={issue.id}>
+                  <Link
+                    href={base + "/issues/" + issue.id}
+                    data-signal={issue.severity.toLowerCase()}
+                  >
+                    <span>
+                      <span className="operations-rule">{issue.ruleKey}</span>
+                      <strong>{issue.title}</strong>
+                    </span>
+                    <span className="operations-count">
+                      {issue.affectedPageCount} {issue.affectedPageCount === 1 ? "page" : "pages"}
+                    </span>
+                    <span className="operations-severity">{issue.severity}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="operations-empty">
+              {audit
+                ? "No issues found in this audit."
+                : "Priorities appear when audit results are available."}
+            </p>
+          )}
+        </section>
+
+        <section className="operations-panel" aria-labelledby="issue-distribution">
+          <div className="operations-panel-head"><h2 id="issue-distribution">Issue distribution</h2></div>
+          {audit ? <ul className="anvil-distribution">
+            {severity.map(([key, label, tone]) => {
+              const count = audit.issuesBySeverity[key] ?? 0;
+              return <li key={key} data-signal={tone}>
+                <span>{label}</span>
+                <meter aria-label={label + " issues"} min={0} max={Math.max(1, issueCount)} value={count} />
+                <strong>{count}</strong>
+              </li>;
+            })}
+          </ul> : <p className="operations-empty">Run an audit to see the issue distribution.</p>}
+        </section>
+      </div>
+
+      <AuditHistoryTrend crawls={site.recentCrawls} />
       <section className="operations-panel" aria-labelledby="category-matrix">
         <div className="operations-panel-head">
           <h2 id="category-matrix">Technical health matrix</h2>
@@ -126,43 +178,7 @@ export function DesktopOverview({
         )}
       </section>
 
-      <div className="operations-details">
-        <section className="operations-panel" aria-labelledby="forge-priorities">
-          <div className="operations-panel-head">
-            <h2 id="forge-priorities">Forge Priorities</h2>
-            <Link href={base + "/issues"}>
-              All issues <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-          {audit?.topIssues.length ? (
-            <ul className="operations-list">
-              {audit.topIssues.map((issue) => (
-                <li key={issue.id}>
-                  <Link
-                    href={base + "/issues/" + issue.id}
-                    data-signal={issue.severity.toLowerCase()}
-                  >
-                    <span>
-                      <span className="operations-rule">{issue.ruleKey}</span>
-                      <strong>{issue.title}</strong>
-                    </span>
-                    <span className="operations-count">
-                      {issue.affectedPageCount} {issue.affectedPageCount === 1 ? "page" : "pages"}
-                    </span>
-                    <span className="operations-severity">{issue.severity}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="operations-empty">
-              {audit
-                ? "No issues found in this audit."
-                : "Priorities appear when audit results are available."}
-            </p>
-          )}
-        </section>
-
+      <div className="operations-details anvil-activity-detail">
         <section className="operations-panel" aria-labelledby="crawl-activity">
           <div className="operations-panel-head">
             <h2 id="crawl-activity">Crawl activity</h2>

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnvilDataTable } from "@/components/anvil-data-table";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, Spinner, StatusState } from "@searchanvil/ui";
@@ -153,9 +154,9 @@ export default function AuditsListPage({
   }
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-4">
-        <div>
+    <div className={desktop ? "anvil-page" : "space-y-4"}>
+      <header className={desktop ? "anvil-audit-command space-y-4" : "space-y-4"}>
+        <div className={desktop ? "anvil-page-heading block" : undefined}>
           <h1 className="text-xl font-semibold text-steel-100">Audits</h1>
           <p className="text-sm text-steel-400">
             Every crawl of this site and its Search Health score.
@@ -221,7 +222,7 @@ export default function AuditsListPage({
         </p>
       )}
 
-      <AuditHistoryTrend crawls={crawls} />
+      {!desktop && <AuditHistoryTrend crawls={crawls} />}
 
       {crawls.length === 0 ? (
         <StatusState
@@ -229,6 +230,36 @@ export default function AuditsListPage({
           title="No crawls yet"
           description="Run a crawl to see audit history here."
         />
+      ) : desktop ? (
+        <section className="space-y-3" aria-labelledby="audit-history">
+          <h2 id="audit-history" className="text-base font-semibold">Crawl history</h2>
+          <AnvilDataTable label="Crawl history" headings={<>
+            <th scope="col">Run</th><th scope="col">Crawl</th><th scope="col">Audit</th>
+            <th scope="col">URLs</th><th scope="col">Health</th><th scope="col">Actions</th>
+          </>}>
+            {crawls.map(crawl => {
+              const date = crawl.finishedAt ?? crawl.createdAt;
+              const href = `/app/projects/${projectId}/audits/${crawl.id}`;
+              return <tr key={crawl.id}>
+                <th scope="row">
+                  <time dateTime={date} title={new Date(date).toLocaleString()}>{formatRelativeTime(date)}</time>
+                  {crawl.config?.scheduledAt && crawl.status === "PENDING" && <div>Scheduled {new Date(crawl.config.scheduledAt).toLocaleString()}</div>}
+                  {crawl.errorMessage && <p className="anvil-error">{crawl.errorMessage}</p>}
+                </th>
+                <td><Badge tone={statusTone(crawl.status)}>{crawl.status}</Badge></td>
+                <td>{crawl.auditStatus ? <Badge tone={statusTone(crawl.auditStatus)}>{crawl.auditStatus === "FAILED" ? "Audit failed" : crawl.auditStatus}</Badge> : crawl.status === "COMPLETED" ? "Awaiting analysis" : "—"}</td>
+                <td>{crawl.pagesCrawled.toLocaleString()}</td>
+                <td>{crawl.overallScore === null ? "—" : <Badge tone={scoreTone(crawl.overallScore)}>{crawl.overallScore}/100</Badge>}</td>
+                <td><div className="anvil-table-actions">
+                  {site && activeStatuses.has(crawl.status) && <Button variant="secondary" disabled={Boolean(action)}
+                    onClick={() => void changeCrawl(site.id, crawl.id)} isLoading={action === crawl.id}>Cancel</Button>}
+                  {crawl.status === "COMPLETED" && <Link className="anvil-control" href={href + "/architecture"}>Architecture</Link>}
+                  {comparableIds.has(crawl.id) && <Link className="anvil-control" href={href + "/compare"}>Compare to previous</Link>}
+                </div></td>
+              </tr>;
+            })}
+          </AnvilDataTable>
+        </section>
       ) : (
         <div className="space-y-2">
           {crawls.map((crawl) => (
@@ -288,6 +319,7 @@ export default function AuditsListPage({
           ))}
         </div>
       )}
+      {desktop && <AuditHistoryTrend crawls={crawls} />}
     </div>
   );
 }

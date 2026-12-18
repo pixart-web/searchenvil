@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
+import { IssueDetails } from "@/components/issue-details";
 import { Badge, Input, Spinner, StatusState, type BadgeSeverity } from "@searchanvil/ui";
 import { useProjectSite } from "@/lib/project-site";
 import { apiFetch } from "@/lib/api-client";
@@ -31,6 +32,7 @@ export default function IssuesPage({
   const [issues, setIssues] = useState<IssueListItem[]>([]);
   const [severityFilter, setSeverityFilter] = useState<IssueSeverity | "">("");
   const [categoryFilter, setCategoryFilter] = useState<IssueCategory | "">("");
+  const [issueId, setIssueId] = useState<string>();
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -79,9 +81,10 @@ export default function IssuesPage({
     );
   }
 
+  const selected = issues.find(issue => issue.id === issueId) ?? issues[0];
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-steel-100">Issues</h1>
+    <div className="anvil-page">
+      <h1 className="text-xl font-semibold text-steel-100">Forge Priorities</h1>
 
       <div className="flex flex-wrap items-center gap-3">
         <Input
@@ -130,29 +133,31 @@ export default function IssuesPage({
           }
         />
       ) : (
-        <div className="space-y-2">
-          {issues.map((issue) => (
-            <Link
-              key={issue.id}
-              href={`/app/projects/${projectId}/issues/${issue.id}`}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded border border-forge-800 px-4 py-3 hover:border-steel-500"
-            >
-              <div className="min-w-0 flex-1 basis-48">
-                <p className="truncate text-sm font-medium text-steel-100">{issue.title}</p>
-                <p className="text-xs text-steel-500">
-                  {formatCategoryLabel(issue.rule.category)} · {issue.affectedPageCount} affected
-                  page{issue.affectedPageCount === 1 ? "" : "s"}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge severity={issue.severity.toLowerCase() as BadgeSeverity}>{issue.severity}</Badge>
-                <Badge tone={issue.impact === "HIGH" ? "danger" : issue.impact === "MEDIUM" ? "warning" : "neutral"}>
-                  {issue.impact} IMPACT
-                </Badge>
-                <Badge tone="neutral">{issue.effort}</Badge>
-              </div>
-            </Link>
-          ))}
+        <div className="anvil-triage">
+          <section aria-label="Findings" className="anvil-panel">
+            <h2 className="anvil-section-heading">{issues.length} findings</h2>
+            <ul className="anvil-finding-list">
+              {issues.map(issue => (
+                <li key={issue.id}>
+                  <button type="button" className="anvil-finding" aria-pressed={selected?.id === issue.id}
+                    onClick={() => setIssueId(issue.id)}>
+                    <Badge severity={issue.severity.toLowerCase() as BadgeSeverity}>{issue.severity}</Badge>
+                    <strong>{issue.title}</strong>
+                    <span>{formatCategoryLabel(issue.rule.category)} · {issue.affectedPageCount} pages</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {selected && <section aria-label="Selected finding" className="anvil-panel anvil-finding-detail">
+            <div className="anvil-section-heading anvil-table-tools">
+              <h2>Finding details</h2>
+              <Link className="anvil-control" href={`/app/projects/${projectId}/issues/${selected.id}`}>Open full finding</Link>
+            </div>
+            <div className="anvil-panel-body">
+              <IssueDetails key={selected.id} projectId={projectId} issueId={selected.id} embedded />
+            </div>
+          </section>}
         </div>
       )}
     </div>

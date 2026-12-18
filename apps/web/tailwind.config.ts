@@ -9,22 +9,22 @@ const config: Config = {
     extend: {
       colors: {
         forge: {
-          950: desktop ? "#080B0E" : "#090B0E",
-          900: desktop ? "#10151A" : "#14181E",
-          850: desktop ? "#151C22" : "#191D24",
-          800: desktop ? "#29343D" : "#1D232C",
+          950: desktop ? "var(--anvil-canvas)" : "#090B0E",
+          900: desktop ? "var(--anvil-surface)" : "#14181E",
+          850: desktop ? "var(--anvil-raised)" : "#191D24",
+          800: desktop ? "var(--anvil-border)" : "#1D232C",
         },
         steel: {
-          600: "#6B7280",
-          500: "#7D8492",
-          400: desktop ? "#91A0AA" : "#A8AFBA",
-          300: "#C3C8D1",
-          100: desktop ? "#E3E9ED" : "#F5F2EC",
+          600: desktop ? "var(--anvil-muted)" : "#6B7280",
+          500: desktop ? "var(--anvil-muted)" : "#7D8492",
+          400: desktop ? "var(--anvil-secondary)" : "#A8AFBA",
+          300: desktop ? "var(--anvil-secondary)" : "#C3C8D1",
+          100: desktop ? "var(--anvil-text)" : "#F5F2EC",
         },
         ember: {
           700: "#9A4712", // AA-contrast variant for accent text on the paper (light) background
           600: "#C97A3D",
-          500: desktop ? "#D98A45" : "#EF9856",
+          500: desktop ? "var(--anvil-accent)" : "#EF9856",
           400: "#F3AD75",
         },
         violet: {

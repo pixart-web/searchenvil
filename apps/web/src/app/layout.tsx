@@ -1,6 +1,8 @@
+import { DesktopTheme } from "@/components/desktop-theme";
 import type { Metadata } from "next";
 import "./fonts/fonts.css";
 import "./globals.css";
+import "./anvil-ui.css";
 import { SITE_ORIGIN } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -24,7 +26,7 @@ export default function RootLayout({
       lang="en"
       className={`dark${desktop}`}
     >
-      <body>{children}</body>
+      <body>{desktop && <DesktopTheme />}{children}</body>
     </html>
   );
 }

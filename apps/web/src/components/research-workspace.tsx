@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "@searchanvil/ui";
+import { AnvilDataTable } from "./anvil-data-table";
 import { LocalRankGrid } from "@/components/local-rank-grid";
 import { apiFetch } from "@/lib/api-client";
 import { useProjectSite } from "@/lib/project-site";
@@ -43,30 +44,15 @@ function Table({ headings, rows }: { headings: string[]; rows: React.ReactNode[]
   if (!rows.length) return <p className="text-sm text-steel-400">No matching observations.</p>;
   return (
     <div className="min-w-0 space-y-3">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="text-steel-400">
-            <tr>
-              {headings.map((title) => (
-                <th key={title} scope="col" className="p-2">
-                  {title}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(start, start + 30).map((row, index) => (
-              <tr key={start + index} className="border-t border-steel-800">
-                {row.map((cell, column) => (
-                  <td key={column} className="max-w-72 break-words p-2 align-top">
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AnvilDataTable label={headings.join(", ")} density="compact" headings={
+        headings.map(title => <th key={title} scope="col">{title}</th>)
+      }>
+        {rows.slice(start, start + 30).map((row, index) => (
+          <tr key={start + index}>
+            {row.map((cell, column) => <td key={column}>{cell}</td>)}
+          </tr>
+        ))}
+      </AnvilDataTable>
       {rows.length > 30 && (
         <div className="flex items-center gap-3 text-sm">
           <Button variant="secondary" disabled={!start} onClick={() => setOffset(start - 30)}>
@@ -118,7 +104,7 @@ const sectionInfo = {
     "Review external links, compare sources and inspect dated link changes.",
   ],
   content: [
-    "Editorial tools",
+    "Content Studio",
     "Group observed queries, review draft text and export an editorial brief.",
   ],
 } as const;
@@ -397,8 +383,8 @@ export function ResearchWorkspace({
           : search.results;
 
   return (
-    <div className="min-w-0 space-y-5">
-      <header className="space-y-2">
+    <div className="anvil-page min-w-0">
+      <header className="anvil-module-heading">
         <h1 className="text-xl font-semibold">{sectionInfo[section][0]}</h1>
         <p className="text-sm text-steel-400">
           {sectionInfo[section][1]} Data comes from the active site’s imported dataset.
@@ -1027,8 +1013,8 @@ export function ResearchWorkspace({
         </div>
       )}
       {section === "content" && (
-        <div className="space-y-4">
-          <Card>
+        <div className="anvil-editor-layout">
+          <Card className="anvil-editor-context">
             <CardHeader>
               <CardTitle>Keyword clusters</CardTitle>
             </CardHeader>
@@ -1047,9 +1033,9 @@ export function ResearchWorkspace({
               />
             </CardContent>
           </Card>
-          <Card>
+          <Card className="anvil-editor-primary">
             <CardHeader>
-              <CardTitle>Editorial brief & writing checks</CardTitle>
+              <CardTitle>Draft and writing checks</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
@@ -1068,7 +1054,7 @@ export function ResearchWorkspace({
                 <Label htmlFor="research-draft">Draft (plain text or Markdown)</Label>
                 <textarea
                   id="research-draft"
-                  className="block min-h-44 w-full rounded border border-steel-700 bg-transparent p-3"
+                  className="anvil-draft w-full"
                   value={text}
                   maxLength={50000}
                   onChange={(event) => setText(event.target.value)}

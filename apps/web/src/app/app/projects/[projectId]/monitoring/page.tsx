@@ -167,8 +167,15 @@ export default function MonitoringPage({ params }: { params: Promise<{ projectId
   const alertKinds = [...new Set((data?.alerts ?? []).map(({ kind }) => kind))];
   const visibleAlerts = data?.alerts.filter(({ kind }) => !mode || mode === kind) ?? [];
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Website monitoring</h1>
+    <div className="anvil-page">
+      <header className="anvil-module-heading">
+        <h1>Monitoring Center</h1>
+        {data && <dl className="anvil-monitor-metrics">
+          <div><dt>Schedule</dt><dd>{data.settings?.enabled ? "Enabled" : "Disabled"}</dd></div>
+          <div><dt>Recent crawls</dt><dd>{data.recent.length}</dd></div>
+          <div><dt>Recent events</dt><dd>{data.alerts.length}</dd></div>
+        </dl>}
+      </header>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -179,7 +186,8 @@ export default function MonitoringPage({ params }: { params: Promise<{ projectId
           {notice}
         </p>
       )}
-      <Card>
+      <div className="anvil-monitor-layout">
+      <Card className="anvil-monitor-schedule">
         <CardHeader>
           <CardTitle>Crawl schedule</CardTitle>
         </CardHeader>
@@ -270,7 +278,7 @@ export default function MonitoringPage({ params }: { params: Promise<{ projectId
           </form>
         </CardContent>
       </Card>
-      <Card>
+      <Card className="anvil-monitor-alerts">
         <CardHeader>
           <CardTitle>Monitoring alerts</CardTitle>
         </CardHeader>
@@ -309,7 +317,7 @@ export default function MonitoringPage({ params }: { params: Promise<{ projectId
           </Link>
         </CardContent>
       </Card>
-      <Card>
+      <Card className="anvil-monitor-history">
         <CardHeader>
           <CardTitle>Page history</CardTitle>
         </CardHeader>
@@ -393,6 +401,7 @@ export default function MonitoringPage({ params }: { params: Promise<{ projectId
           )}
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }
